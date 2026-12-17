@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Control de préstamos</title>
 <meta name="claude:search" content="Una app para llevar el control de préstamos de dinero: registrar clientes, préstamos con interés y plazo, y los pagos recibidos. Calcula el saldo pendiente, las cuotas que vencen hoy y los pagos atrasados, con cobro diario, quincenal o mensual. Parecida a una libreta de cobranza o cartera de créditos, con pestañas de resumen, clientes y préstamos.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1240e0">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Préstamos">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
@@ -110,6 +118,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
     <div class="top">
       <div><h1 id="appName">Control de préstamos</h1><p id="today"></p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="bInstall" hidden style="background:transparent;color:var(--on);border-color:var(--on)">Instalar app</button>
         <button id="bCfg" aria-label="Configuración" title="Configuración" style="background:transparent;color:var(--on);border-color:var(--on);padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <button id="bell" aria-label="Capturas de Yape nuevas" title="Capturas de Yape nuevas" style="background:transparent;color:var(--on);border-color:var(--on);position:relative;padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bellN"></span></button>
         <button class="pri" id="bNewCli" style="background:var(--on);color:var(--blue);border-color:var(--on)">+ Cliente</button>
@@ -449,7 +458,7 @@ function onColor(hex){const L=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).
 function applyCfg(){
   const c=cfg();MON=(String(c.moneda||'S/').trim().slice(0,5)||'S/')+' ';
   $('#appName').textContent=c.nombre||CFG_DEF.nombre;document.title=c.nombre||CFG_DEF.nombre;
-  if(/^#[0-9a-f]{6}$/i.test(c.color||'')){const st=document.documentElement.style;st.setProperty('--blue',c.color);st.setProperty('--on',onColor(c.color))}
+  if(/^#[0-9a-f]{6}$/i.test(c.color||'')){const st=document.documentElement.style;st.setProperty('--blue',c.color);st.setProperty('--on',onColor(c.color));const tm=document.querySelector('meta[name=theme-color]');if(tm)tm.content=c.color}
 }
 let extraCfg=()=>'<h3 style="margin-top:6px">Seguridad</h3><label>Nueva contraseña (déjalo vacío para no cambiarla)<input name="pw" type="password" minlength="6" autocomplete="new-password"></label>',extraSave=async d=>{if(d.pw){const r=await sb.auth.updateUser({password:d.pw});note(r.error?'No se pudo cambiar la contraseña: '+r.error.message:'Contraseña cambiada.')}};
 function cfgForm(){
@@ -792,6 +801,19 @@ $('#bell').onclick=async()=>{
   V.tab='res';render();const c=$('#comp');if(c&&c.firstElementChild)c.scrollIntoView({behavior:'smooth',block:'start'});else note('No tienes capturas nuevas por revisar.');
 };
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title=document.title.replace(/^\(\d+\) /,'')});
+/* ---------- app instalable (PWA) ---------- */
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+let instEv=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function instShow(){const b=$('#bInstall');if(b)b.hidden=standalone()||!(instEv||isIOS)}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;instShow()});
+window.addEventListener('appinstalled',()=>{instEv=null;instShow();note('¡App instalada! Ábrela desde tu pantalla de inicio.')});
+$('#bInstall').onclick=async()=>{
+  if(instEv){instEv.prompt();await instEv.userChoice;instEv=null;instShow();return}
+  openDlg(`<h2>Instalar en tu iPhone</h2><form><ol style="margin:0;padding-left:20px;line-height:1.8"><li>Abre esta página en <b>Safari</b>.</li><li>Toca el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elige <b>Agregar a pantalla de inicio</b> y toca <b>Agregar</b>.</li></ol><div class="acts"><button type="button" data-act="cancel">Entendido</button></div></form>`,()=>false);
+};
+instShow();
 render();init();
 }
 </script>

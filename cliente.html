@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Mi préstamo</title>
+<meta name="theme-color" content="#1240e0">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mi préstamo">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e9ecf5);--mut:light-dark(#5a6070,#9aa2b8);--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#d7ddf0,#26304d);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--red:light-dark(#c8231e,#ff7a72);--ok:light-dark(#0f7a3e,#5fd39a);--amb:light-dark(#a15c00,#f0b35a);--card:light-dark(#fff,#0f1426)}
@@ -67,7 +74,8 @@ button:disabled{opacity:.6}
   </div>
 </section>
 <main class="wrap" id="main"><div class="empty">Cargando tu información…</div></main>
-<p class="wrap mut" id="contacto" style="padding-bottom:32px"></p>
+<p class="wrap mut" id="contacto" style="margin-bottom:4px"></p>
+<p class="wrap mut" style="padding-bottom:32px">Consejo: agrega esta página a tu pantalla de inicio (menú del navegador → "Agregar a pantalla de inicio") para abrirla como una app.</p>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 {
@@ -249,6 +257,7 @@ $('#sendF').addEventListener('submit',async e=>{
 function tick(){if(last)$('#upd').textContent='Actualizado a las '+last.toLocaleTimeString('es',{hour:'numeric',minute:'2-digit'})+' · se actualiza solo · solo lectura'}
 if(!k||k.length<24){$('#main').innerHTML='<div class="empty">Falta el código en el enlace. Ábrelo tal como te lo enviaron.</div>';$('#upd').textContent=''}
 else if(!window.supabase){$('#main').innerHTML='<div class="empty">No se pudo cargar. Revisa tu conexión y vuelve a abrir el enlace.</div>'}
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 else{sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});load();setInterval(()=>{if(!document.hidden)load()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()})}
 }
 </script>
