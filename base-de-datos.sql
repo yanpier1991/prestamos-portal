@@ -163,3 +163,29 @@ as $$
 $$;
 revoke all on function public.mis_comprobantes(text) from public;
 grant execute on function public.mis_comprobantes(text) to anon, authenticated;
+
+-- ===== Lectura automática: guardar el Nro. de operación y evitar capturas repetidas =====
+alter table public.comprobantes add column if not exists operacion text;
+create unique index if not exists comprobantes_operacion on public.comprobantes (owner, operacion) where operacion is not null and operacion <> '';
+drop function if exists public.enviar_comprobante(text, text, numeric, text);
+create or replace function public.enviar_comprobante(k text, p text, m numeric, n text, o text default null)
+returns uuid language plpgsql security definer set search_path = public
+as $$
+declare c public.clientes; nid uuid;
+begin
+  select * into c from public.clientes where token = k and length(k) >= 24;
+  if not found then raise exception 'Enlace no válido'; end if;
+  if split_part(p, '/', 1) <> k then raise exception 'Archivo no válido'; end if;
+  if (select count(*) from public.comprobantes where cliente = c.id and creado > now() - interval '1 day') >= 20 then
+    raise exception 'Demasiados envíos hoy';
+  end if;
+  if o is not null and o <> '' and exists (select 1 from public.comprobantes where owner = c.owner and operacion = o) then
+    raise exception 'Esta captura ya fue enviada antes';
+  end if;
+  insert into public.comprobantes (owner, cliente, path, monto, nota, operacion)
+  values (c.owner, c.id, p, nullif(m, 0), left(coalesce(n, ''), 200), nullif(left(o, 30), '')) returning id into nid;
+  return nid;
+end;
+$$;
+revoke all on function public.enviar_comprobante(text, text, numeric, text, text) from public;
+grant execute on function public.enviar_comprobante(text, text, numeric, text, text) to anon, authenticated;

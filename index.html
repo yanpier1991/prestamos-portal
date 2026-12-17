@@ -604,6 +604,53 @@ async function importar(o){
   await load();note('Importados '+n+' registros.');
 }
 /* ---------- comprobantes (capturas) ---------- */
+/* ---------- lectura automática de capturas de Yape ---------- */
+let tessP=null;
+function loadTess(){return tessP||(tessP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';s.onload=()=>res(window.Tesseract);s.onerror=()=>{tessP=null;rej(new Error('no se pudo cargar el lector'))};document.head.appendChild(s)}))}
+const MESES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,set:9,oct:10,nov:11,dic:12};
+function parseYape(t){
+  const out={};const tx=t.replace(/[|]/g,' ');
+  const m=tx.match(/[S5s]\s*[\/l1I]\s*\.?\s*(\d{1,3}(?:[ ,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
+  if(m){let v=m[1].replace(/\s/g,'');if(/,\d{3}(\D|$)/.test(v)||/,\d{3}[.,]/.test(v))v=v.replace(/,/g,'');v=v.replace(',','.');const n=parseFloat(v);if(n>0&&n<1e6)out.monto=n}
+  const o=tx.match(/operaci[oó0]n\s*[:\-]?\s*(\d{6,})/i)||tx.match(/n[°ºro.\s]*de\s*operaci\S*\s*(\d{6,})/i);if(o)out.op=o[1];
+  const f=tx.match(/(\d{1,2})\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z.]*\s*,?\s*(20\d{2})/i);
+  if(f){const mm=MESES[f[2].toLowerCase()];if(mm)out.fecha=f[3]+'-'+String(mm).padStart(2,'0')+'-'+String(+f[1]).padStart(2,'0')}
+  return out;
+}
+async function ocrMonto(w,img){
+  const r=await w.recognize(img,{},{blocks:true,text:true});
+  const res=parseYape(r.data.text||'');delete res.monto;
+  const lines=[];(r.data.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>lines.push(l))));
+  const i=lines.findIndex(l=>/apeaste|lineaste|enviaste|pagaste|transferiste/i.test(l.text));
+  if(i<0)return res;
+  const a=lines[i].bbox,nx=lines.slice(i+1).find(l=>/[a-záéíóúñ]{3}/i.test(l.text));
+  const y0=a.y1+2,y1=nx?nx.bbox.y0-2:a.y1+(a.y1-a.y0)*4;
+  await w.setParameters({tessedit_char_whitelist:'S/0123456789.,',tessedit_pageseg_mode:'7'});
+  try{
+    const r2=await w.recognize(img,{rectangle:{left:0,top:y0,width:Math.min(img.width||99999,a.x1*3),height:Math.max(10,y1-y0)}},{blocks:true});
+    const sy=[];(r2.data.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>l.words.forEach(x=>x.symbols.forEach(z=>sy.push(z))))));
+    const ht=z=>z.bbox.y1-z.bbox.y0;let run='',ref=0;
+    for(let j=sy.length-1;j>=0;j--){const z=sy[j];if(/[.,]/.test(z.text)){run=z.text+run;continue}if(!/\d/.test(z.text))break;if(!ref)ref=ht(z);if(ht(z)<ref*0.75||ht(z)>ref*1.3)break;run=z.text+run}
+    run=run.replace(/^[.,]+/,'');
+    if(/,\d{3}($|[.,])/.test(run))run=run.replace(/,/g,'');run=run.replace(',','.');
+    const n=parseFloat(run);if(n>0&&n<1e6)res.monto=n;
+  }finally{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'})}
+  return res;
+}
+let workerP=null;
+const getWorker=()=>workerP||(workerP=loadTess().then(T=>T.createWorker('spa')).catch(e=>{workerP=null;throw e}));
+const ocrCache=new WeakMap();
+async function leerYape(file){
+  if(!file||!file.size)return{};
+  if(ocrCache.has(file))return ocrCache.get(file);
+  const w=await getWorker();
+  const bmp=await createImageBitmap(file);
+  const top=Math.round(bmp.height*0.05),h=Math.round(bmp.height*0.70),sc=Math.max(1,1100/bmp.width);
+  const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(h*sc);
+  const cx=cv.getContext('2d');cx.filter='grayscale(1) contrast(1.4)';cx.drawImage(bmp,0,top,bmp.width,h,0,0,cv.width,cv.height);
+  const res=await ocrMonto(w,cv);
+  ocrCache.set(file,res);return res;
+}
 async function shrink(file){
   if(!file||!file.size)return null;
   try{const bmp=await createImageBitmap(file);const sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));
@@ -624,10 +671,12 @@ async function attachFoto(pid,file){
   const path=c.token+'/'+uid()+'.jpg';
   const up=await sb.storage.from('comprobantes').upload(path,blob,{contentType:'image/jpeg',upsert:false});
   if(up.error){note('No se pudo subir la captura: '+up.error.message);return}
-  await put(uid(),{t:'v',owner:S.uid,cliente:c.id,path,monto:g.monto,nota:'',estado:'registrado',pago:pid,creado:new Date().toISOString()});
+  const rd=ocrCache.get(file)||{};
+  await put(uid(),{t:'v',owner:S.uid,cliente:c.id,path,monto:g.monto,nota:'',estado:'registrado',pago:pid,...(rd.op&&!of('v').some(v=>v.operacion===rd.op)?{operacion:rd.op}:{}),creado:new Date().toISOString()});
+  if(rd.monto&&Math.abs(rd.monto-(+g.monto||0))>0.005){note('Ojo: la captura dice '+money(rd.monto)+' pero el pago registrado es '+money(g.monto)+'.');return}
   note('');
 }
-const fotoInput=()=>'<label>Captura del pago (opcional)<input name="foto" type="file" accept="image/*"></label>';
+const fotoInput=()=>'<label>Captura del pago (opcional). Leo el monto automáticamente<input name="foto" type="file" accept="image/*"></label><p id="ocrMsg" class="mut" style="margin:0"></p>';
 function fotoBtn(g){const v=of('v').find(v=>v.pago===g.id);return v?`<button class="sm" data-act="vercomp" data-id="${esc(v.id)}">Ver captura</button>`:`<button class="sm" data-act="addfoto" data-id="${esc(g.id)}">+ Captura</button>`}
 function verComp(id){
   const v=S.docs.get(id);if(!v)return;
@@ -663,7 +712,17 @@ function rComp(){
   fillImgs();
 }
 const fotoPick=document.createElement('input');fotoPick.type='file';fotoPick.accept='image/*';fotoPick.hidden=true;document.body.appendChild(fotoPick);
-let fotoFor=null;fotoPick.onchange=()=>{const f=fotoPick.files[0];if(f&&fotoFor)attachFoto(fotoFor,f);fotoPick.value=''};
+let fotoFor=null;fotoPick.onchange=async()=>{const f=fotoPick.files[0];fotoPick.value='';if(!f||!fotoFor)return;const id=fotoFor;note('Leyendo la captura…');try{await leerYape(f)}catch(e){}attachFoto(id,f)};
+$('#dlg').addEventListener('change',async e=>{
+  if(e.target.name!=='foto')return;const file=e.target.files[0],m=$('#ocrMsg');if(!file||!m)return;
+  m.textContent='Leyendo el monto de la captura…';m.className='mut';
+  try{const r=await leerYape(file);if(!$('#dlg').contains(e.target))return;
+    if(r.monto){const inp=$('#dlg input[name=monto]');if(inp)inp.value=r.monto;const y=$('#dlg input[name=metodo][value=yape]');if(y)y.checked=true}
+    const dup=r.op&&of('v').some(v=>v.operacion===r.op);
+    m.textContent=r.monto?('Leído: '+money(r.monto)+(r.op?' · Op. '+r.op:'')+(r.fecha?' · '+fdate(r.fecha):'')+(dup?'. ¡Esta captura ya se usó en otro pago!':'. Revisa que esté bien.')):'No pude leer el monto. Escríbelo tú.';
+    if(dup)m.className='red';
+  }catch(err){m.textContent='No pude leer la captura. Escribe el monto.'}
+});
 $('main').addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const id=t.dataset.id,a=t.dataset.act;
   if(a==='addfoto'){fotoFor=id;fotoPick.click()}
   else if(a==='vercomp')verComp(id);
