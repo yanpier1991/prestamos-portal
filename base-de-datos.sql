@@ -189,3 +189,6 @@ end;
 $$;
 revoke all on function public.enviar_comprobante(text, text, numeric, text, text) from public;
 grant execute on function public.enviar_comprobante(text, text, numeric, text, text) to anon, authenticated;
+
+-- Recargar para que la app vea los cambios al instante
+notify pgrst, 'reload schema';
