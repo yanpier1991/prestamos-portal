@@ -263,9 +263,9 @@ $('#sendF').addEventListener('submit',async e=>{
   b.disabled=false;
 });
 function tick(){if(last)$('#upd').textContent='Actualizado a las '+last.toLocaleTimeString('es',{hour:'numeric',minute:'2-digit'})+' · se actualiza solo · solo lectura'}
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 if(!k||k.length<24){$('#main').innerHTML='<div class="empty">Falta el código en el enlace. Ábrelo tal como te lo enviaron.</div>';$('#upd').textContent=''}
 else if(!window.supabase){$('#main').innerHTML='<div class="empty">No se pudo cargar. Revisa tu conexión y vuelve a abrir el enlace.</div>'}
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 else{sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});load();setInterval(()=>{if(!document.hidden)load()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()})}
 }
 </script>
