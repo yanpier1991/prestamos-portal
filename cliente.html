@@ -166,12 +166,19 @@ function render(d){
     ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Forma</th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td class="mut">${({yape:'Yape',plin:'Plin',transf:'Transferencia'})[g.metodo]||'Efectivo'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aún no hay pagos.</div>'}
     </section>`}).join('');
 }
+function showErr(t){if(last)return;$('#upd').textContent='';$('#main').innerHTML='';const d=document.createElement('div');d.className='empty';d.textContent=t;const b=document.createElement('button');b.textContent='Reintentar';b.style.cssText='display:block;margin:14px auto 0;background:var(--blue);color:var(--on,#fff)';b.onclick=()=>location.reload();d.appendChild(b);$('#main').appendChild(d)}
+window.addEventListener('error',e=>showErr('Ocurrió un error al mostrar tu información ('+(e.message||'desconocido')+'). Prueba abrir el enlace en Chrome.'));
+window.addEventListener('unhandledrejection',e=>showErr('Ocurrió un error al cargar ('+((e.reason&&e.reason.message)||e.reason||'desconocido')+'). Prueba abrir el enlace en Chrome.'));
+setTimeout(()=>showErr('Está tardando mucho en cargar. Revisa tu internet o abre el enlace en Chrome.'),15000);
 async function load(){
   if(!sb)return;
-  const {data,error}=await sb.rpc('portal',{k});
+  let data,error;
+  try{({data,error}=await sb.rpc('portal',{k}))}catch(e){error=e}
+  if(error&&!last){showErr('No se pudo cargar tu información: '+(error.message||error)+'.');return}
   if(error){$('#upd').textContent='No se pudo actualizar. Reintentando…';return}
   if(!data){$('#main').innerHTML='<div class="empty">Este enlace no es válido. Pide uno nuevo a quien te hizo el préstamo.</div>';$('#upd').textContent='';return}
-  last=new Date();render(data);tick();$('#send').hidden=false;loadSent();
+  try{render(data)}catch(e){showErr('Error al mostrar tu información: '+e.message);console.error(e);return}
+  last=new Date();tick();$('#send').hidden=false;loadSent();
 }
 /* ---------- lectura automática de capturas de Yape ---------- */
 let tessP=null;
