@@ -39,6 +39,7 @@ create table if not exists public.pagos (
 );
 
 alter table public.pagos add column if not exists cuota int;
+alter table public.pagos add column if not exists metodo text default 'efectivo';
 
 create index if not exists prestamos_cliente on public.prestamos (cliente);
 create index if not exists pagos_prestamo on public.pagos (prestamo);
@@ -82,7 +83,7 @@ begin
         'id', p.id, 'monto', p.monto, 'tasa', p.tasa, 'dias', p.dias, 'cuotas', p.cuotas,
         'frec', p.frec, 'inicio', p.inicio, 'domingos', p.domingos,
         'pagos', coalesce((
-          select json_agg(json_build_object('id', g.id, 'monto', g.monto, 'fecha', g.fecha, 'cuota', g.cuota, 'creado', g.creado) order by g.fecha, g.creado)
+          select json_agg(json_build_object('id', g.id, 'monto', g.monto, 'fecha', g.fecha, 'cuota', g.cuota, 'metodo', g.metodo, 'creado', g.creado) order by g.fecha, g.creado)
           from public.pagos g where g.prestamo = p.id), '[]'::json)
       ) order by p.inicio desc)
       from public.prestamos p where p.cliente = c.id), '[]'::json)

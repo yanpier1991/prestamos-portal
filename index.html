@@ -81,6 +81,13 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
 .dot.st-fut{background:var(--card)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0b0d12;color:#fff;padding:12px 12px 12px 20px;border-radius:14px;display:none;gap:16px;align-items:center;z-index:20;width:min(560px,calc(100% - 24px));font-weight:600;font-size:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:2px solid #ffc531}
 #toast.on{display:flex}#toast span{flex:1}#toast button{background:#ffc531;color:#0b0d12;border:0;font-size:17px;font-weight:700;min-height:52px;padding:10px 22px;flex:none}
+.mets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.mopt{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid var(--line);border-radius:99px;min-height:44px;cursor:pointer;color:var(--ink);font-weight:600;font-size:15px;background:var(--card)}
+.mopt input{width:auto;min-height:0;margin:0;accent-color:#fff}
+.mopt:has(input:checked){background:var(--blue);color:#fff;border-color:var(--blue)}
+.mopt.yape:has(input:checked){background:#742384;border-color:#742384}
+.mopt.plin:has(input:checked){background:#0094a8;border-color:#0094a8}
+.mtag{font-size:13px;font-weight:600;color:var(--mut)}.mtag.yape{color:#9b3db0}.mtag.plin{color:#0094a8}
 .prev{background:var(--zone);border-radius:8px;padding:10px 12px;font-size:14px}
 .prog{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}
 .prog i{display:block;height:100%;background:var(--blue2)}
@@ -168,6 +175,12 @@ const fdate=s=>s?pd(s).toLocaleDateString('es',{day:'numeric',month:'short',year
 const uid=()=>crypto.randomUUID();
 const FREQ={d:'Diario',s:'Semanal',q:'Quincenal',m:'Mensual'};
 const PER={d:1,s:7,q:15,m:30};
+const MET={efectivo:'Efectivo',yape:'Yape',plin:'Plin',transf:'Transferencia'};
+const metOf=g=>MET[g&&g.metodo]?g.metodo:'efectivo';
+const lastMet=()=>{try{return MET[localStorage.getItem('pr_met')]?localStorage.getItem('pr_met'):'efectivo'}catch(e){return'efectivo'}};
+const metSel=(def=lastMet())=>`<div><span class="mut" style="font-weight:500">Forma de pago</span><div class="mets" role="radiogroup">${Object.entries(MET).map(([k,v])=>`<label class="mopt ${k}"><input type="radio" name="metodo" value="${k}"${k===def?' checked':''}>${v}</label>`).join('')}</div></div>`;
+const metTag=g=>`<span class="mtag ${metOf(g)}">${MET[metOf(g)]}</span>`;
+const porMet=ps=>{const t={};ps.forEach(g=>{const k=metOf(g);t[k]=r2((t[k]||0)+(+g.monto||0))});return Object.keys(MET).filter(k=>t[k]).map(k=>MET[k]+' '+money(t[k])).join(' · ')};
 const nCuotas=p=>p.dias?Math.max(1,Math.ceil((+p.dias)/(PER[p.frec]||1))):Math.max(1,+p.cuotas||1);
 const plazoDias=p=>p.dias?+p.dias:Math.max(1,+p.cuotas||1)*(PER[p.frec]||1);
 $('#today').textContent='Hoy: '+new Date().toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
@@ -307,14 +320,14 @@ function rBal(loans){
   const esper=r2(toca.reduce((s,r)=>s+r.amt,0)),cob=r2(rows.reduce((s,r)=>s+r.pag,0));
   $('#balK').innerHTML=[
     ['Tocaba cobrar',money(esper),toca.length+' cuota'+(toca.length===1?'':'s')],
-    ['Cobrado',money(cob),pctS(cob,esper)+' de lo esperado'],
+    ['Cobrado',money(cob),(pctS(cob,esper)+' de lo esperado')+(cob?' · '+porMet(loans.flatMap(l=>l.c.pagos.filter(g=>g.fecha===d))):'')],
     ['Pagaron',si.length+(par.length?' + '+par.length+' parcial':''),pctS(si.length,toca.length)+' de los clientes'],
     ['No pagaron',fut?'—':String(no.length),fut?'fecha futura':pctS(no.length,toca.length)+' · faltó '+money(r2(no.reduce((s,r)=>s+r.amt,0)+par.reduce((s,r)=>s+r.amt-r.pag,0))),!fut&&no.length>0]
   ].map(k=>`<div class="kpi${k[3]?' alert':''}"><span>${k[0]}</span><b>${k[1]}</b><span>${k[2]}</span></div>`).join('');
   const lab={si:'<span class="tag ok">Pagó</span>',par:'<span class="tag late">Parcial</span>',no:'<span class="tag late">No pagó</span>',fut:'<span class="tag done">Pendiente</span>',extra:'<span class="tag ok">Abono extra</span>'};
   const ord={no:0,par:1,fut:2,si:3,extra:4};
   rows.sort((a,b)=>ord[a.st]-ord[b.st]||cliName(a.l.cliente).localeCompare(cliName(b.l.cliente)));
-  $('#balD').innerHTML=rows.length?`<table class="stack"><thead><tr><th>Cliente</th><th class="r">Cuota</th><th class="r">Pagó ese día</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(cliName(r.l.cliente))}</b><br><span class="mut">${money(r.l.monto)} · ${FREQ[r.l.frec]||''}</span></td><td class="r">${r.toca?money(r.amt):'—'}</td><td class="r ${r.st==='no'?'red':''}">${r.pag?money(r.pag):r.adel?'ya adelantado':money(0)}</td><td>${lab[r.st]}</td><td class="r">${r.st==='no'||r.st==='par'?`<button class="sm pri" data-act="payday" data-id="${esc(r.l.id)}" data-d="${d}">Marcar pagó</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Ese día no le tocaba pagar a nadie.</div>';
+  $('#balD').innerHTML=rows.length?`<table class="stack"><thead><tr><th>Cliente</th><th class="r">Cuota</th><th class="r">Pagó ese día</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(cliName(r.l.cliente))}</b><br><span class="mut">${money(r.l.monto)} · ${FREQ[r.l.frec]||''}</span></td><td class="r">${r.toca?money(r.amt):'—'}</td><td class="r ${r.st==='no'?'red':''}">${r.pag?money(r.pag)+'<br>'+r.l.c.pagos.filter(g=>g.fecha===d).map(metTag).join(' '):r.adel?'ya adelantado':money(0)}</td><td>${lab[r.st]}</td><td class="r">${r.st==='no'||r.st==='par'?`<button class="sm pri" data-act="payday" data-id="${esc(r.l.id)}" data-d="${d}">Marcar pagó</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Ese día no le tocaba pagar a nadie.</div>';
   /* --- mes --- */
   const m=$('#bMes').value,[yy,mm]=m.split('-').map(Number),fin=iso(new Date(yy,mm,0)),lim=fin<hoy?fin:hoy;
   const per=new Map();
@@ -332,7 +345,7 @@ function rBal(loans){
   const mesN=new Date(yy,mm-1,1).toLocaleDateString('es',{month:'long',year:'numeric'});
   $('#mesK').innerHTML=[
     ['Esperado '+(lim<fin?'hasta hoy':'en '+mesN),money(E),dT+' cuotas'],
-    ['Cobrado en el mes',money(C),pctS(C,E)+' de lo esperado'],
+    ['Cobrado en el mes',money(C),pctS(C,E)+' de lo esperado'+(C?' · '+porMet(loans.flatMap(l=>l.c.pagos.filter(g=>g.fecha.startsWith(m)))):'')],
     ['Clientes que cumplieron',okN+' de '+cl.length,pctS(okN,cl.length)],
     ['Clientes que quedaron debiendo',String(cl.length-okN),pctS(cl.length-okN,cl.length)+' · días sin pago: '+(dT-dP),cl.length-okN>0]
   ].map(k=>`<div class="kpi${k[3]?' alert':''}"><span>${k[0]}</span><b>${k[1]}</b><span>${k[2]}</span></div>`).join('');
@@ -409,7 +422,7 @@ function rPreDet(l){
   <div class="cal">${c.cells.map(x=>{const d=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.partial?'Falta '+nf.format(x.falta):x.st==='miss'?'No pagó':x.st==='today'?'Hoy':'';
     return`<button class="cell st-${x.st}${x.partial?' part':''}" data-act="mark" data-id="${esc(l.id)}" data-k="${x.k}" title="Cuota ${x.k+1}: ${fdate(x.f)}${x.when?' · pagada el '+fdate(x.when):''}"><span>${d.toLocaleDateString('es',{weekday:'short'})}</span><b>${d.getDate()}</b><span>${d.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i></button>`}).join('')}</div>
   <h2 style="margin-top:28px">Pagos recibidos (${c.pagos.length})</h2>
-  ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Nota</th><th></th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td class="mut">${esc(g.nota)}</td><td class="r"><button class="sm danger" data-act="delpay" data-id="${esc(g.id)}">Quitar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Todavía no hay pagos registrados.</div>'}`;
+  ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Forma</th><th>Nota</th><th></th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td>${metTag(g)}</td><td class="mut">${esc(g.nota)}</td><td class="r"><button class="sm danger" data-act="delpay" data-id="${esc(g.id)}">Quitar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Todavía no hay pagos registrados.</div>'}`;
 }
 
 /* ---------- formularios ---------- */
@@ -470,17 +483,19 @@ function payForm(loanId){
   const sug=c.atraso>0?Math.min(c.saldo,c.atraso):Math.min(c.saldo,c.cuota);
   openDlg(`<h2>Registrar pago</h2><p class="mut" style="margin-top:-6px">${esc(cliName(l.cliente))} · saldo ${money(c.saldo)} · cuota ${money(c.cuota)}${c.atraso>0?` · <span class="red">atrasado ${money(c.atraso)}</span>`:''}</p><form>
   <div class="row"><label>Monto (S/)<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${r2(sug)}"></label><label>Fecha<input name="fecha" type="date" required value="${todayS()}"></label></div>
+  ${metSel()}
   <label>Nota<input name="nota" placeholder="Opcional"></label>${acts}</form>`,d=>{
-    const m=+d.monto;if(!(m>0))return false;
-    put(uid(),{t:'g',prestamo:loanId,monto:r2(m),fecha:d.fecha,nota:(d.nota||'').trim(),creado:new Date().toISOString()});
+    const m=+d.monto;if(!(m>0))return false;const metodo=MET[d.metodo]?d.metodo:'efectivo';try{localStorage.setItem('pr_met',metodo)}catch(e){}
+    put(uid(),{t:'g',prestamo:loanId,monto:r2(m),fecha:d.fecha,metodo,nota:(d.nota||'').trim(),creado:new Date().toISOString()});
   });
   const inp=$('#dlg input[name=monto]');inp.select();
 }
 let lastPay=null,toastTimer=null;
-function quickPay(loanId,amt,fecha,k){
+function quickPay(loanId,amt,fecha,k,metodo){
+  metodo=MET[metodo]?metodo:'efectivo';try{localStorage.setItem('pr_met',metodo)}catch(e){}
   amt=r2(amt);if(!(amt>0))return;const id=uid();lastPay=id;
-  put(id,{t:'g',prestamo:loanId,monto:amt,fecha,...(Number.isInteger(k)?{cuota:k}:{}),nota:'',creado:new Date().toISOString()});
-  $('#toastT').textContent='Pago de '+money(amt)+' registrado ('+fdate(fecha)+')';$('#toast').classList.add('on');
+  put(id,{t:'g',prestamo:loanId,monto:amt,fecha,metodo,...(Number.isInteger(k)?{cuota:k}:{}),nota:'',creado:new Date().toISOString()});
+  $('#toastT').textContent='Pago de '+money(amt)+' en '+MET[metodo].toLowerCase()+' registrado ('+fdate(fecha)+')';$('#toast').classList.add('on');
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('on'),15000);
 }
 $('#undo').onclick=()=>{if(lastPay){del(lastPay);lastPay=null}$('#toast').classList.remove('on')};
@@ -495,6 +510,7 @@ function cellDlg(loanId,k){
     openDlg(head+`<form>
       ${x.partial?`<p style="margin:0"><span class="tag late" style="color:var(--amb);background:color-mix(in srgb,var(--amb) 15%,transparent)">Pago parcial</span> Ya abonó ${money(x.amt-x.falta)}. Falta ${money(x.falta)}.</p>`:''}
       <label>Monto que pagó (S/). Si paga solo una parte, escribe lo que dio<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${amt}"></label>
+      ${metSel()}
       <button type="submit" id="cOk" ${bG}>✓ Pagó a tiempo (${fdate(x.f<=hoy?x.f:hoy)})</button>
       <div class="panel" style="margin:0;padding:12px"><label>Fecha en que pagó tarde<input name="fl" type="date" value="${lateDef}"></label>
       <button type="submit" id="cLate" ${bA} style="margin-top:10px;width:100%">Pagó tarde (amarillo)</button></div>
@@ -502,15 +518,15 @@ function cellDlg(loanId,k){
       <p class="mut" style="margin:0">Si no pagó, no marques nada: la cuota se pone roja sola cuando pasa su fecha.</p>
       <div class="acts"><button type="button" data-act="cancel">Cancelar</button></div></form>`,(d,sub)=>{
         const m=+d.monto;if(!(m>0))return false;
-        if(sub&&sub.id==='cLate'){if(!d.fl||d.fl<=x.f){$('#cMsg').textContent='Para que sea "tarde", la fecha debe ser después del '+fdate(x.f)+'.';return false}quickPay(loanId,m,d.fl,k)}
-        else quickPay(loanId,m,x.f<=hoy?x.f:hoy,k);
+        if(sub&&sub.id==='cLate'){if(!d.fl||d.fl<=x.f){$('#cMsg').textContent='Para que sea "tarde", la fecha debe ser después del '+fdate(x.f)+'.';return false}quickPay(loanId,m,d.fl,k,d.metodo)}
+        else quickPay(loanId,m,x.f<=hoy?x.f:hoy,k,d.metodo);
       });
     $('#cLate').setAttribute('style',bA.slice(7,-1)+';margin-top:10px;width:100%');
   }else{
     const g=c.pagos.find(z=>z.id===x.gid);
     if(!g)return;
     openDlg(head+`<form>
-      <p style="margin:0">${x.st==='ok'?'<span class="tag ok">Pagó a tiempo</span>':'<span class="tag late" style="color:var(--amb);background:color-mix(in srgb,var(--amb) 15%,transparent)">Pagó tarde</span>'} el ${fdate(x.when)} con un pago de ${money(g.monto)}.</p>
+      <p style="margin:0">${x.st==='ok'?'<span class="tag ok">Pagó a tiempo</span>':'<span class="tag late" style="color:var(--amb);background:color-mix(in srgb,var(--amb) 15%,transparent)">Pagó tarde</span>'} el ${fdate(x.when)} con un pago de ${money(g.monto)} (${MET[metOf(g)]}).</p>
       ${x.st==='late'?`<button type="submit" id="cOk" ${bG}>Cambiar a "pagó a tiempo" (${fdate(x.f)})</button>`:''}
       <div class="panel" style="margin:0;padding:12px"><label>${x.st==='late'?'Corregir fecha de pago':'Fecha en que pagó tarde'}<input name="fl" type="date" value="${x.st==='late'?x.when:(x.f<hoy?hoy:nextDay(x.f))}"></label>
       <button type="submit" id="cLate" style="margin-top:10px;width:100%">${x.st==='late'?'Guardar fecha':'Cambiar a "pagó tarde" (amarillo)'}</button></div>
