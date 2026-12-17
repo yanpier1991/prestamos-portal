@@ -105,11 +105,12 @@ function calc(p){
   const dias=atraso>0&&prox?Math.round((pd(hoy)-pd(prox))/864e5):0;
   const hoyToca=fs.includes(hoy);
   const byD=(a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:((a.creado||'')<(b.creado||'')?-1:1);
-  const isTag=g=>Number.isInteger(g.cuota)&&g.cuota>=0&&g.cuota<n;
+  const ck=g=>Number.isInteger(g.cuota)&&g.cuota>=0&&g.cuota<n?g.cuota:fs.indexOf(g.fecha);
+  const isTag=g=>ck(g)>=0;
   const pool=pagos.filter(g=>!isTag(g)).sort(byD).map(g=>({g,left:+g.monto||0}));
   let carry=0,carryG=null;
   const cells=fs.map((f,k)=>{const T=k===n-1?total:r2((k+1)*cuota),amt=r2(T-r2(k*cuota));
-    const tg=pagos.filter(g=>isTag(g)&&g.cuota===k).sort(byD);
+    const tg=pagos.filter(g=>ck(g)===k).sort(byD);
     const parts={};const add=(g,v)=>{const m=g.metodo||'efectivo';parts[m]=r2((parts[m]||0)+v)};tg.forEach(g=>add(g,+g.monto||0));if(carry>0.005)add(carryG,carry);
     let fill=tg.reduce((s,g)=>s+(+g.monto||0),0)+carry,when=tg.length?tg[tg.length-1].fecha:null,gid=tg.length?tg[tg.length-1].id:null;carry=0;
     for(const q of pool){if(fill>=amt-0.005)break;if(q.left<=0.005)continue;const use=Math.min(q.left,amt-fill);q.left-=use;fill+=use;add(q.g,use);if(!when||q.g.fecha>when)when=q.g.fecha;gid=q.g.id}
