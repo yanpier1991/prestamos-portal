@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de préstamos</title>
+<meta name="claude:search" content="Una app para llevar el control de préstamos de dinero: registrar clientes, préstamos con interés y plazo, y los pagos recibidos. Calcula el saldo pendiente, las cuotas que vencen hoy y los pagos atrasados, con cobro diario, quincenal o mensual. Parecida a una libreta de cobranza o cartera de créditos, con pestañas de resumen, clientes y préstamos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e9ecf5);--mut:light-dark(#5a6070,#9aa2b8);--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#d7ddf0,#26304d);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--red:light-dark(#c8231e,#ff7a72);--ok:light-dark(#0f7a3e,#5fd39a);--card:light-dark(#fff,#0f1426);--amb:light-dark(#a15c00,#f0b35a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600}
+h1{margin:0;font-size:clamp(26px,5vw,40px);line-height:1.05}
+h2{font-size:22px;margin:0 0 12px}
+h3{font-size:17px;margin:0}
+.scroll{overflow-x:auto}
+header{background:var(--blue);color:#fff}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:22px 16px 0}
+.top p{margin:4px 0 0;opacity:.85;font-size:14px}
+nav{display:flex;gap:4px;padding:16px 16px 0;overflow-x:auto}
+nav button{background:transparent;color:#fff;border:0;border-radius:8px 8px 0 0;padding:12px 18px;font:600 16px Inter,sans-serif;min-height:44px;cursor:pointer;opacity:.8}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
+button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button.sm{min-height:36px;padding:6px 12px;font-size:14px}
+button.danger{color:var(--red);border-color:currentColor}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
+input,select,textarea{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;min-height:44px}
+label{display:block;font-size:14px;color:var(--mut);font-weight:500}
+label input,label select,label textarea{margin-top:4px;color:var(--ink)}
+main{padding:24px 0 48px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:28px}
+.kpi{background:var(--zone);padding:16px 18px}
+.kpi b{display:block;font:600 clamp(24px,4vw,34px)/1.1 "Space Grotesk",sans-serif;margin-top:4px;overflow-wrap:anywhere}
+.kpi span{font-size:14px;color:var(--mut)}
+.kpi.alert b{color:var(--red)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.bar .grow{flex:1 1 220px;max-width:360px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:8px 10px;border-bottom:2px solid var(--ink)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.r,th.r{text-align:right}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.tag.late{background:color-mix(in srgb,var(--red) 15%,transparent);color:var(--red)}
+.tag.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.tag.done{background:var(--zone);color:var(--mut)}
+.red{color:var(--red);font-weight:600}
+.mut{color:var(--mut);font-size:14px}
+.empty{padding:28px;text-align:center;color:var(--mut);background:var(--zone);border-radius:10px}
+.panel{background:var(--zone);border-radius:10px;padding:18px;margin-bottom:20px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;align-items:start}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0}
+.facts div span{display:block;font-size:13px;color:var(--mut)}
+.facts div b{font:600 20px "Space Grotesk",sans-serif}
+.back{background:none;border:0;color:var(--blue2);padding:0;min-height:36px;margin-bottom:8px}
+#note{font-size:13px;padding:8px 16px;background:var(--zone);color:var(--mut);display:none}
+#ov{position:fixed;inset:0;background:rgba(5,8,20,.55);display:none;align-items:flex-start;justify-content:center;padding:5vh 12px;overflow-y:auto;z-index:10}
+#ov.on{display:flex}
+#dlg{background:var(--bg);border-radius:12px;padding:20px;width:100%;max-width:520px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+#dlg form{display:grid;gap:14px}
+#dlg .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px}
+#dlg .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink)}
+.chk input{width:22px;min-height:22px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px;margin-bottom:8px}
+.cell{min-height:78px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;font-weight:500;font-size:13px}
+.cell b{font:600 20px "Space Grotesk",sans-serif}.cell span{font-size:13px;color:var(--mut)}.cell i{font-style:normal;font-size:13px;font-weight:600;min-height:1.15em}
+.cell:disabled{cursor:default}
+.st-ok{background:color-mix(in srgb,var(--ok) 16%,var(--bg));color:var(--ok);border-color:transparent}
+.st-late{background:color-mix(in srgb,var(--amb) 18%,var(--bg));color:var(--amb);border-color:transparent}
+.st-miss{background:color-mix(in srgb,var(--red) 14%,var(--bg));color:var(--red);border-color:var(--red)}
+.st-today{border:2px solid var(--blue2);color:var(--blue2)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;border:1px solid var(--line)}
+.dot.st-fut{background:var(--card)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0b0d12;color:#fff;padding:12px 12px 12px 20px;border-radius:14px;display:none;gap:16px;align-items:center;z-index:20;width:min(560px,calc(100% - 24px));font-weight:600;font-size:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);border:2px solid #ffc531}
+#toast.on{display:flex}#toast span{flex:1}#toast button{background:#ffc531;color:#0b0d12;border:0;font-size:17px;font-weight:700;min-height:52px;padding:10px 22px;flex:none}
+.prev{background:var(--zone);border-radius:8px;padding:10px 12px;font-size:14px}
+.prog{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;background:var(--blue2)}
+.loading{padding:40px;text-align:center;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section id="login" hidden><div class="wrap" style="max-width:440px;padding:48px 16px"><h1 style="color:var(--blue2)">Control de préstamos</h1><p class="mut">Entra con tu correo y contraseña.</p><form id="loginF" style="display:grid;gap:14px"><label>Correo<input name="email" type="email" required autocomplete="email"></label><label>Contraseña<input name="pw" type="password" required minlength="6" autocomplete="current-password"></label><button class="pri" type="submit">Entrar</button><button type="submit" id="bSignup">Crear mi cuenta (solo la primera vez)</button><p id="loginMsg" class="mut" role="status"></p></form></div></section>
+<div id="app" hidden>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div><h1>Control de préstamos</h1><p id="today"></p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="pri" id="bNewCli" style="background:#fff;color:#1240e0;border-color:#fff">+ Cliente</button>
+        <button id="bNewLoan" style="background:transparent;color:#fff;border-color:#fff">+ Préstamo</button>
+      </div>
+    </div>
+    <nav role="tablist">
+      <button role="tab" data-tab="res" aria-selected="true">Resumen</button>
+      <button role="tab" data-tab="cli" aria-selected="false">Clientes</button>
+      <button role="tab" data-tab="pre" aria-selected="false">Préstamos</button>
+      <button role="tab" data-tab="bal" aria-selected="false">Balance</button>
+    </nav>
+  </div>
+</header>
+<div id="note"></div>
+<main class="wrap">
+  <section id="v-res">
+    <div class="kpis" id="kpis"></div>
+    <div class="bar"><h2 style="margin:0">Para cobrar hoy y atrasados</h2><span class="mut" id="cobN"></span></div>
+    <div id="cobrar"><div class="loading">Cargando datos…</div></div>
+  </section>
+  <section id="v-cli" hidden>
+    <div id="cliList">
+      <div class="bar"><input class="grow" id="qCli" type="search" placeholder="Buscar cliente…" aria-label="Buscar cliente"><button class="pri" id="bNewCli2">+ Nuevo cliente</button></div>
+      <div id="cliTable"></div>
+    </div>
+    <div id="cliDet" hidden></div>
+  </section>
+  <section id="v-pre" hidden>
+    <div id="preList">
+      <div class="bar">
+        <select class="grow" id="fPre" aria-label="Filtrar préstamos">
+          <option value="act">Activos</option><option value="late">Solo atrasados</option><option value="done">Pagados</option><option value="all">Todos</option>
+        </select>
+        <button class="pri" id="bNewLoan2">+ Nuevo préstamo</button>
+      </div>
+      <div id="preTable"></div>
+    </div>
+    <div id="preDet" hidden></div>
+  </section>
+  <section id="v-bal" hidden>
+    <div class="bar"><h2 style="margin:0">Cobro del día</h2>
+      <div style="display:flex;gap:6px;align-items:center"><button class="sm" id="dPrev" aria-label="Día anterior">‹</button><input type="date" id="bDate" style="width:auto"><button class="sm" id="dNext" aria-label="Día siguiente">›</button><button class="sm" id="dHoy">Hoy</button></div></div>
+    <div class="kpis" id="balK"></div>
+    <div id="balD"></div>
+    <div class="bar" style="margin-top:36px"><h2 style="margin:0">Resumen del mes</h2>
+      <div style="display:flex;gap:6px;align-items:center"><button class="sm" id="mPrev" aria-label="Mes anterior">‹</button><input type="month" id="bMes" style="width:auto"><button class="sm" id="mNext" aria-label="Mes siguiente">›</button></div></div>
+    <div class="kpis" id="mesK"></div>
+    <div id="mesD"></div>
+  </section>
+  <p class="mut" style="margin-top:32px">Montos en soles (S/). Cálculo: interés simple fijo sobre el monto (total a pagar = monto + monto × interés %), repartido en cuotas iguales. La primera cuota vence un periodo después de la fecha de entrega. Las cuotas salen del plazo en días: diario = una cuota por día de cobro, semanal = cada 7 días, quincenal = cada 15 días, mensual = cada 30 días.</p>
+  <p style="display:flex;gap:8px;flex-wrap:wrap"><button id="bImport">Importar datos de la versión anterior</button><button id="logout">Cerrar sesión</button></p>
+</main>
+</div>
+<div id="toast" role="status"><span id="toastT"></span><button id="undo">↶ Deshacer</button></div>
+<div id="ov" role="dialog" aria-modal="true"><div id="dlg"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('es',{minimumFractionDigits:2,maximumFractionDigits:2});
+const MON='S/ ';const money=n=>MON+nf.format(Math.round((+n||0)*100)/100);
+const r2=n=>Math.round(n*100)/100;
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const todayS=()=>iso(new Date());
+const fdate=s=>s?pd(s).toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'}):'';
+const uid=()=>crypto.randomUUID();
+const FREQ={d:'Diario',s:'Semanal',q:'Quincenal',m:'Mensual'};
+const PER={d:1,s:7,q:15,m:30};
+const nCuotas=p=>p.dias?Math.max(1,Math.ceil((+p.dias)/(PER[p.frec]||1))):Math.max(1,+p.cuotas||1);
+const plazoDias=p=>p.dias?+p.dias:Math.max(1,+p.cuotas||1)*(PER[p.frec]||1);
+$('#today').textContent='Hoy: '+new Date().toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+
+/* ---------- almacenamiento (Supabase) ---------- */
+const SB_URL='https://lddqejyjwxfnlemvmpiz.supabase.co',SB_KEY='sb_publishable_XYBwAjFvELaXWp4e9vfOng_gnpeJKgj';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const TBL={c:'clientes',p:'prestamos',g:'pagos'};
+const S={docs:new Map(),ready:false};
+function note(t){const n=$('#note');n.textContent=t;n.style.display=t?'block':'none'}
+async function load(){
+  const r=await Promise.all(['c','p','g'].map(t=>sb.from(TBL[t]).select('*').then(x=>({t,...x}))));
+  const bad=r.find(x=>x.error);if(bad){note('No se pudieron leer los datos: '+bad.error.message);return}
+  const m=new Map();r.forEach(x=>x.data.forEach(row=>m.set(row.id,{...row,t:x.t})));
+  S.docs=m;S.ready=true;note('');render();
+}
+function row(id,obj){const r={...obj,id};delete r.t;return r}
+async function put(id,obj){
+  S.docs.set(id,obj);render();
+  const {data,error}=await sb.from(TBL[obj.t]).upsert(row(id,obj)).select().single();
+  if(error){note('Error al guardar: '+error.message);return}
+  S.docs.set(id,{...data,t:obj.t});render();
+}
+async function del(id){
+  const o=S.docs.get(id);if(!o)return;S.docs.delete(id);render();
+  const {error}=await sb.from(TBL[o.t]).delete().eq('id',id);
+  if(error)note('Error al borrar: '+error.message);
+}
+let started=false;
+async function start(){
+  if(started)return;started=true;$('#login').hidden=true;$('#app').hidden=false;
+  await load();setInterval(()=>{if(!document.hidden&&!$('#ov').classList.contains('on'))load()},60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+}
+async function init(){
+  const {data}=await sb.auth.getSession();
+  if(data.session)start();else $('#login').hidden=false;
+  sb.auth.onAuthStateChange((ev,s)=>{if(s)setTimeout(start,0);if(ev==='SIGNED_OUT')location.reload()});
+}
+$('#loginF').addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target,em=f.email.value.trim(),pw=f.pw.value,msg=$('#loginMsg');
+  msg.textContent='Un momento…';
+  const signup=e.submitter&&e.submitter.id==='bSignup';
+  const r=signup?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});
+  if(r.error){msg.textContent=r.error.message==='Invalid login credentials'?'Correo o contraseña incorrectos.':r.error.message;return}
+  if(signup&&!r.data.session){msg.textContent='Cuenta creada. Revisa tu correo, confirma, y luego entra aquí.';return}
+  msg.textContent='';
+});
+$('#logout').onclick=()=>sb.auth.signOut();
+
+/* ---------- cálculos ---------- */
+const of=t=>[...S.docs].filter(([,v])=>v.t===t).map(([id,v])=>({id,...v}));
+function fechas(p){
+  const out=[],n=nCuotas(p),st=pd(p.inicio);
+  if(p.frec==='d'){const d=new Date(st);while(out.length<n){d.setDate(d.getDate()+1);if(!p.domingos&&d.getDay()===0)continue;out.push(iso(d))}}
+  else if(p.frec==='s'||p.frec==='q'){const k=p.frec==='s'?7:15;for(let i=1;i<=n;i++){const d=new Date(st);d.setDate(d.getDate()+k*i);out.push(iso(d))}}
+  else{for(let i=1;i<=n;i++){const d=new Date(st.getFullYear(),st.getMonth()+i,1);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(st.getDate(),last));out.push(iso(d))}}
+  return out;
+}
+function calc(p){
+  const total=r2((+p.monto||0)*(1+(+p.tasa||0)/100)),n=nCuotas(p),cuota=r2(total/n);
+  const pagos=of('g').filter(g=>g.prestamo===p.id).sort((a,b)=>a.fecha<b.fecha?1:-1);
+  const pagado=r2(pagos.reduce((s,g)=>s+(+g.monto||0),0));
+  const fs=fechas(p),hoy=todayS();
+  const venc=fs.filter(f=>f<=hoy).length;
+  const esperado=venc>=n?total:r2(venc*cuota);
+  const saldo=r2(Math.max(0,total-pagado));
+  const atraso=r2(Math.max(0,esperado-pagado));
+  const idx=Math.min(n-1,Math.floor((pagado+0.005)/cuota));
+  const prox=saldo>0?fs[idx]:null;
+  const dias=atraso>0&&prox?Math.round((pd(hoy)-pd(prox))/864e5):0;
+  const hoyToca=fs.includes(hoy);
+  const byD=(a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:((a.creado||'')<(b.creado||'')?-1:1);
+  const isTag=g=>Number.isInteger(g.cuota)&&g.cuota>=0&&g.cuota<n;
+  const pool=pagos.filter(g=>!isTag(g)).sort(byD).map(g=>({g,left:+g.monto||0}));
+  let carry=0;
+  const cells=fs.map((f,k)=>{const T=k===n-1?total:r2((k+1)*cuota),amt=r2(T-r2(k*cuota));
+    const tg=pagos.filter(g=>isTag(g)&&g.cuota===k).sort(byD);
+    let fill=tg.reduce((s,g)=>s+(+g.monto||0),0)+carry,when=tg.length?tg[tg.length-1].fecha:null,gid=tg.length?tg[tg.length-1].id:null;carry=0;
+    for(const q of pool){if(fill>=amt-0.005)break;if(q.left<=0.005)continue;const use=Math.min(q.left,amt-fill);q.left-=use;fill+=use;if(!when||q.g.fecha>when)when=q.g.fecha;gid=q.g.id}
+    if(fill>amt+0.005){carry=fill-amt;fill=amt}
+    const done=fill>=amt-0.005;if(!done)when=null;
+    const st=done?(when<=f?'ok':'late'):f<hoy?'miss':f===hoy?'today':'fut';
+    return{f,k,T,amt,when,gid:done?gid:null,st,partial:!done&&fill>0.005,falta:r2(Math.max(0,amt-fill))}});
+  const estado=saldo<=0?'done':atraso>0?'late':'ok';
+  return{total,n,cuota,pagos,pagado,saldo,atraso,prox,dias,hoyToca,estado,venc,cells,fin:fs[fs.length-1],ganancia:r2(total-(+p.monto||0))};
+}
+const cliName=id=>(S.docs.get(id)||{}).nombre||'(cliente borrado)';
+const tag=e=>e==='done'?'<span class="tag done">Pagado</span>':e==='late'?'<span class="tag late">Atrasado</span>':'<span class="tag ok">Al día</span>';
+
+/* ---------- vista ---------- */
+const V={tab:'res',cli:null,pre:null};
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===V.tab));
+  ['res','cli','pre','bal'].forEach(t=>$('#v-'+t).hidden=t!==V.tab);
+  if(!S.ready)return;
+  const loans=of('p').map(p=>({...p,c:calc(p)}));
+  if(V.tab==='res')rRes(loans);
+  if(V.tab==='cli')rCli(loans);
+  if(V.tab==='pre')rPre(loans);
+  if(V.tab==='bal')rBal(loans);
+}
+function rRes(loans){
+  const act=loans.filter(l=>l.c.estado!=='done'),hoy=todayS();
+  const capital=act.reduce((s,l)=>s+(+l.monto||0),0),porc=act.reduce((s,l)=>s+l.c.saldo,0),atr=act.reduce((s,l)=>s+l.c.atraso,0);
+  const hoyCob=of('g').filter(g=>g.fecha===hoy).reduce((s,g)=>s+(+g.monto||0),0);
+  const nLate=act.filter(l=>l.c.estado==='late').length;
+  $('#kpis').innerHTML=[
+    ['Capital prestado (activos)',money(capital),act.length+' préstamos activos'],
+    ['Saldo por cobrar',money(porc),'incluye interés'],
+    ['Atrasado',money(atr),nLate+' préstamos atrasados',atr>0],
+    ['Cobrado hoy',money(hoyCob),'']
+  ].map(k=>`<div class="kpi${k[3]?' alert':''}"><span>${k[0]}</span><b>${k[1]}</b><span>${k[2]}</span></div>`).join('');
+  const list=act.filter(l=>l.c.hoyToca||l.c.atraso>0).sort((a,b)=>b.c.dias-a.c.dias||b.c.atraso-a.c.atraso);
+  $('#cobN').textContent=list.length?list.length+' cobros':'';
+  if(!S.docs.size){$('#cobrar').innerHTML='<div class="empty">Aún no hay datos. Empieza agregando un cliente y luego su préstamo.<br><br><button class="pri" data-act="newcli">+ Agregar primer cliente</button></div>';return}
+  if(!list.length){$('#cobrar').innerHTML='<div class="empty">No hay cobros pendientes para hoy. Todo al día.</div>';return}
+  $('#cobrar').innerHTML=`<table class="stack"><thead><tr><th>Cliente</th><th>Frecuencia</th><th class="r">Cuota</th><th class="r">Atrasado</th><th class="r">Saldo</th><th></th></tr></thead><tbody>${list.map(l=>`<tr><td><b>${esc(cliName(l.cliente))}</b><br><span class="mut">${l.c.atraso>0?`<span class="red">${l.c.dias} día${l.c.dias===1?'':'s'} de atraso</span>`:'Le toca hoy'}</span></td><td>${FREQ[l.frec]||''}</td><td class="r">${money(l.c.cuota)}</td><td class="r ${l.c.atraso>0?'red':''}">${l.c.atraso>0?money(l.c.atraso):'—'}</td><td class="r">${money(l.c.saldo)}</td><td class="r"><button class="pri sm" data-act="quick" data-id="${esc(l.id)}">Pagó ✓</button> <button class="sm" data-act="pay" data-id="${esc(l.id)}">Otro monto</button> <button class="sm" data-act="openpre" data-id="${esc(l.id)}">Ver</button></td></tr>`).join('')}</tbody></table>`;
+}
+const paidOn=(l,d)=>r2(l.c.pagos.filter(g=>g.fecha===d).reduce((s,g)=>s+(+g.monto||0),0));
+const cuotaAmt=(l,x)=>x.k===l.c.n-1?r2(l.c.total-(l.c.n-1)*l.c.cuota):l.c.cuota;
+const pctS=(a,b)=>b>0?Math.round(a/b*100)+'%':'—';
+const bar=(v,cls)=>`<div class="prog" style="margin:4px 0 0"><i style="width:${Math.max(0,Math.min(100,v))}%;${cls?'background:var(--'+cls+')':''}"></i></div>`;
+function rBal(loans){
+  const hoy=todayS();if(!$('#bDate').value)$('#bDate').value=hoy;if(!$('#bMes').value)$('#bMes').value=hoy.slice(0,7);
+  const d=$('#bDate').value,fut=d>hoy;
+  /* --- día --- */
+  const rows=[];
+  loans.forEach(l=>{
+    const x=l.c.cells.find(z=>z.f===d),pag=paidOn(l,d);
+    if(x){const amt=cuotaAmt(l,x),adel=x.when&&x.when<d&&pag===0;
+      const st=pag>=amt-0.005||adel?'si':pag>0?'par':fut?'fut':'no';
+      rows.push({l,amt,pag,st,adel,toca:true});}
+    else if(pag>0)rows.push({l,amt:0,pag,st:'extra',toca:false});
+  });
+  const toca=rows.filter(r=>r.toca),si=toca.filter(r=>r.st==='si'),par=toca.filter(r=>r.st==='par'),no=toca.filter(r=>r.st==='no');
+  const esper=r2(toca.reduce((s,r)=>s+r.amt,0)),cob=r2(rows.reduce((s,r)=>s+r.pag,0));
+  $('#balK').innerHTML=[
+    ['Tocaba cobrar',money(esper),toca.length+' cuota'+(toca.length===1?'':'s')],
+    ['Cobrado',money(cob),pctS(cob,esper)+' de lo esperado'],
+    ['Pagaron',si.length+(par.length?' + '+par.length+' parcial':''),pctS(si.length,toca.length)+' de los clientes'],
+    ['No pagaron',fut?'—':String(no.length),fut?'fecha futura':pctS(no.length,toca.length)+' · faltó '+money(r2(no.reduce((s,r)=>s+r.amt,0)+par.reduce((s,r)=>s+r.amt-r.pag,0))),!fut&&no.length>0]
+  ].map(k=>`<div class="kpi${k[3]?' alert':''}"><span>${k[0]}</span><b>${k[1]}</b><span>${k[2]}</span></div>`).join('');
+  const lab={si:'<span class="tag ok">Pagó</span>',par:'<span class="tag late">Parcial</span>',no:'<span class="tag late">No pagó</span>',fut:'<span class="tag done">Pendiente</span>',extra:'<span class="tag ok">Abono extra</span>'};
+  const ord={no:0,par:1,fut:2,si:3,extra:4};
+  rows.sort((a,b)=>ord[a.st]-ord[b.st]||cliName(a.l.cliente).localeCompare(cliName(b.l.cliente)));
+  $('#balD').innerHTML=rows.length?`<table class="stack"><thead><tr><th>Cliente</th><th class="r">Cuota</th><th class="r">Pagó ese día</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(cliName(r.l.cliente))}</b><br><span class="mut">${money(r.l.monto)} · ${FREQ[r.l.frec]||''}</span></td><td class="r">${r.toca?money(r.amt):'—'}</td><td class="r ${r.st==='no'?'red':''}">${r.pag?money(r.pag):r.adel?'ya adelantado':money(0)}</td><td>${lab[r.st]}</td><td class="r">${r.st==='no'||r.st==='par'?`<button class="sm pri" data-act="payday" data-id="${esc(r.l.id)}" data-d="${d}">Marcar pagó</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Ese día no le tocaba pagar a nadie.</div>';
+  /* --- mes --- */
+  const m=$('#bMes').value,[yy,mm]=m.split('-').map(Number),fin=iso(new Date(yy,mm,0)),lim=fin<hoy?fin:hoy;
+  const per=new Map();
+  loans.forEach(l=>{
+    const cells=l.c.cells.filter(x=>x.f.startsWith(m)&&x.f<=lim);
+    const cobr=r2(l.c.pagos.filter(g=>g.fecha.startsWith(m)).reduce((s,g)=>s+(+g.monto||0),0));
+    if(!cells.length&&!cobr)return;
+    const o=per.get(l.cliente)||{esp:0,cob:0,dt:0,dp:0};
+    o.esp=r2(o.esp+cells.reduce((s,x)=>s+cuotaAmt(l,x),0));o.cob=r2(o.cob+cobr);
+    o.dt+=cells.length;o.dp+=cells.filter(x=>paidOn(l,x.f)>0||(x.when&&x.when<x.f)).length;
+    per.set(l.cliente,o);
+  });
+  const cl=[...per].map(([id,o])=>({id,...o,ok:o.cob>=o.esp-0.005})).sort((a,b)=>(a.esp?a.cob/a.esp:1)-(b.esp?b.cob/b.esp:1));
+  const E=r2(cl.reduce((s,c)=>s+c.esp,0)),C=r2(cl.reduce((s,c)=>s+c.cob,0)),okN=cl.filter(c=>c.ok).length,dT=cl.reduce((s,c)=>s+c.dt,0),dP=cl.reduce((s,c)=>s+c.dp,0);
+  const mesN=new Date(yy,mm-1,1).toLocaleDateString('es',{month:'long',year:'numeric'});
+  $('#mesK').innerHTML=[
+    ['Esperado '+(lim<fin?'hasta hoy':'en '+mesN),money(E),dT+' cuotas'],
+    ['Cobrado en el mes',money(C),pctS(C,E)+' de lo esperado'],
+    ['Clientes que cumplieron',okN+' de '+cl.length,pctS(okN,cl.length)],
+    ['Clientes que quedaron debiendo',String(cl.length-okN),pctS(cl.length-okN,cl.length)+' · días sin pago: '+(dT-dP),cl.length-okN>0]
+  ].map(k=>`<div class="kpi${k[3]?' alert':''}"><span>${k[0]}</span><b>${k[1]}</b><span>${k[2]}</span></div>`).join('');
+  $('#mesD').innerHTML=cl.length?`<table class="stack"><thead><tr><th>Cliente</th><th class="r">Días que pagó</th><th class="r">Esperado</th><th class="r">Cobrado</th><th>Cumplimiento</th></tr></thead><tbody>${cl.map(c=>{const v=c.esp?c.cob/c.esp*100:100;return`<tr class="click" data-act="opencli" data-id="${esc(c.id)}"><td><b>${esc(cliName(c.id))}</b></td><td class="r">${c.dp} de ${c.dt}${c.dt-c.dp?`<br><span class="red" style="font-size:13px">${c.dt-c.dp} sin pagar</span>`:''}</td><td class="r">${money(c.esp)}</td><td class="r">${money(c.cob)}</td><td style="min-width:120px"><b class="${c.ok?'':'red'}">${c.esp?Math.round(v)+'%':'—'}</b>${bar(v,c.ok?'ok':'red')}</td></tr>`}).join('')}</tbody></table>
+  <p class="mut">Cumplimiento = lo cobrado en el mes ÷ lo que tocaba pagar${lim<fin?' hasta hoy':''}. "Días que pagó" cuenta los días de cuota en que hubo un pago ese mismo día o ya estaba adelantado.</p>`:'<div class="empty">No hubo cuotas ni pagos en este mes.</div>';
+}
+function rCli(loans){
+  const det=V.cli&&S.docs.get(V.cli);
+  $('#cliList').hidden=!!det;$('#cliDet').hidden=!det;
+  if(det)return rCliDet(V.cli,det,loans);
+  const q=$('#qCli').value.trim().toLowerCase();
+  const cs=of('c').filter(c=>!q||(c.nombre+' '+(c.tel||'')+' '+(c.dir||'')).toLowerCase().includes(q)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  if(!cs.length){$('#cliTable').innerHTML=`<div class="empty">${q?'Ningún cliente coincide.':'Aún no tienes clientes.'}</div>`;return}
+  $('#cliTable').innerHTML=`<table class="stack"><thead><tr><th>Cliente</th><th>Teléfono</th><th class="r">Préstamos activos</th><th class="r">Saldo</th><th class="r">Atrasado</th></tr></thead><tbody>${cs.map(c=>{const ls=loans.filter(l=>l.cliente===c.id&&l.c.estado!=='done');const sal=ls.reduce((s,l)=>s+l.c.saldo,0),at=ls.reduce((s,l)=>s+l.c.atraso,0);return`<tr class="click" data-act="opencli" data-id="${esc(c.id)}"><td><b>${esc(c.nombre)}</b></td><td>${esc(c.tel)}</td><td class="r">${ls.length}</td><td class="r">${money(sal)}</td><td class="r ${at>0?'red':''}">${at>0?money(at):'—'}</td></tr>`}).join('')}</tbody></table>`;
+}
+function loanTable(ls,showCli){
+  if(!ls.length)return'<div class="empty">No hay préstamos aquí.</div>';
+  return`<table class="stack"><thead><tr>${showCli?'<th>Cliente</th>':''}<th>Entregado</th><th class="r">Monto</th><th class="r">Interés</th><th class="r">Días</th><th>Cuotas</th><th class="r">Pagado</th><th class="r">Saldo</th><th>Estado</th></tr></thead><tbody>${ls.map(l=>`<tr class="click" data-act="openpre" data-id="${esc(l.id)}">${showCli?`<td><b>${esc(cliName(l.cliente))}</b></td>`:''}<td>${fdate(l.inicio)}</td><td class="r">${money(l.monto)}</td><td class="r">${+l.tasa||0}%</td><td class="r">${plazoDias(l)}</td><td>${l.c.n} × ${money(l.c.cuota)} ${(FREQ[l.frec]||'').toLowerCase()}</td><td class="r">${money(l.c.pagado)}</td><td class="r">${money(l.c.saldo)}</td><td>${tag(l.c.estado)}${l.c.atraso>0?`<br><span class="red" style="font-size:13px">${money(l.c.atraso)}</span>`:''}</td></tr>`).join('')}</tbody></table>`;
+}
+function rCliDet(id,c,loans){
+  const ls=loans.filter(l=>l.cliente===id).sort((a,b)=>a.inicio<b.inicio?1:-1);
+  $('#cliDet').innerHTML=`<button class="back" data-act="backcli">← Todos los clientes</button>
+  <div class="panel"><div class="bar" style="margin:0"><div><h2 style="margin:0">${esc(c.nombre)}</h2><div class="mut">${[c.tel,c.dir].filter(Boolean).map(esc).join(' · ')||'Sin teléfono ni dirección'}</div>${c.nota?`<div class="mut">${esc(c.nota)}</div>`:''}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-act="newloan" data-id="${esc(id)}">+ Préstamo</button><button data-act="editcli" data-id="${esc(id)}">Editar</button><button class="danger" data-act="delcli" data-id="${esc(id)}">Borrar</button></div></div></div>
+  <h2>Préstamos</h2>${loanTable(ls,false)}
+  <h2 style="margin-top:28px">Enlace del cliente (solo lectura)</h2>
+  <div class="panel">${c.token?`<p style="margin:0 0 8px">El cliente abre este enlace en su celular y ve su préstamo, su calendario de cuotas y su saldo, siempre actualizado. No puede cambiar nada.</p>
+  <p style="margin:0 0 12px;overflow-wrap:anywhere"><a id="clink" href="${esc(portalURL(c.token))}" target="_blank" rel="noopener">${esc(portalURL(c.token))}</a></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" style="text-decoration:none;display:inline-flex;align-items:center;background:#1fa855;border-color:#1fa855;color:#fff" href="${esc(waLink(c.tel,`Hola ${c.nombre}, aquí puedes ver tu préstamo y tus pagos en cualquier momento: ${portalURL(c.token)}`))}" target="_blank" rel="noopener">Enviar enlace por WhatsApp</a><button data-act="copylink">Copiar enlace</button></div>`:'<p class="mut">Generando enlace…</p>'}</div>
+  <h2 style="margin-top:28px">Estado de cuenta en texto</h2>
+  <div class="panel"><pre id="edc" style="white-space:pre-wrap;font:15px/1.5 Inter,sans-serif;margin:0 0 12px">${esc(estadoTxt(c,ls))}</pre>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" style="text-decoration:none;display:inline-flex;align-items:center;background:#1fa855;border-color:#1fa855;color:#fff" href="${esc(waLink(c.tel,estadoTxt(c,ls)))}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button data-act="copyedc">Copiar texto</button></div>
+  ${c.tel?'':'<p class="mut">Agrega el teléfono del cliente para abrir su chat directo.</p>'}</div>`;
+}
+function estadoTxt(c,ls){
+  const act=ls.filter(l=>l.c.estado!=='done');
+  const fecha=new Date().toLocaleDateString('es',{day:'numeric',month:'long',year:'numeric'});
+  if(!act.length)return`Hola ${c.nombre}, al ${fecha} no tienes préstamos pendientes. ¡Gracias!`;
+  return`Hola ${c.nombre}, tu estado de cuenta al ${fecha}:\n`+act.map(l=>{const x=l.c,pag=x.cells.filter(z=>z.when).length,miss=x.cells.filter(z=>z.st==='miss').length;
+    return`\nPréstamo de ${money(l.monto)} (${+l.tasa||0}%, ${plazoDias(l)} días), entregado el ${fdate(l.inicio)}\nCuota ${(FREQ[l.frec]||'').toLowerCase()}: ${money(x.cuota)}\nCuotas pagadas: ${pag} de ${x.n}\nPagado: ${money(x.pagado)}\nSaldo pendiente: ${money(x.saldo)}`+(x.atraso>0?`\nAtrasado: ${money(x.atraso)} (${miss} cuota${miss===1?'':'s'})`:'\nEstás al día ✓')+(x.prox?`\nPróxima cuota: ${fdate(x.prox)}`:'')}).join('\n');
+}
+const portalURL=k=>new URL('cliente.html?k='+encodeURIComponent(k),location.href).href;
+function waLink(tel,txt){let d=String(tel||'').replace(/\D/g,'');if(d.length===9&&d[0]==='9')d='51'+d;else if(d.length===10&&d[0]==='3')d='57'+d;return'https://wa.me/'+d+'?text='+encodeURIComponent(txt)}
+function rPre(loans){
+  const det=V.pre&&S.docs.get(V.pre);
+  $('#preList').hidden=!!det;$('#preDet').hidden=!det;
+  if(det)return rPreDet(loans.find(l=>l.id===V.pre));
+  const f=$('#fPre').value;
+  const ls=loans.filter(l=>f==='all'||(f==='act'&&l.c.estado!=='done')||(f==='late'&&l.c.estado==='late')||(f==='done'&&l.c.estado==='done')).sort((a,b)=>b.c.atraso-a.c.atraso||(a.inicio<b.inicio?1:-1));
+  $('#preTable').innerHTML=loanTable(ls,true);
+}
+function rPreDet(l){
+  const c=l.c,pct=Math.min(100,c.total?c.pagado/c.total*100:0);
+  $('#preDet').innerHTML=`<button class="back" data-act="backpre">← Todos los préstamos</button>
+  <div class="panel"><div class="bar" style="margin:0"><div><h2 style="margin:0">${esc(cliName(l.cliente))} · ${money(l.monto)}</h2><div class="mut">Entregado el ${fdate(l.inicio)} · ${FREQ[l.frec]}${l.frec==='d'?(l.domingos?' (incluye domingos)':' (sin domingos)'):''} · ${(+l.tasa||0)}% de interés · ${plazoDias(l)} días</div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">${c.estado!=='done'?`<button class="pri" data-act="pay" data-id="${esc(l.id)}">Registrar pago</button>`:''}<button data-act="editloan" data-id="${esc(l.id)}">Editar</button><button class="danger" data-act="delloan" data-id="${esc(l.id)}">Borrar</button></div></div>
+  <div class="facts">
+    <div><span>Monto prestado</span><b>${money(l.monto)}</b></div>
+    <div><span>Interés</span><b>${+l.tasa||0}%</b></div>
+    <div><span>Plazo</span><b>${plazoDias(l)} días</b></div>
+    <div><span>Total a pagar</span><b>${money(c.total)}</b></div>
+    <div><span>Cuota</span><b>${money(c.cuota)}</b></div>
+    <div><span>Pagado</span><b>${money(c.pagado)}</b></div>
+    <div><span>Saldo</span><b>${money(c.saldo)}</b></div>
+    <div><span>Atrasado</span><b class="${c.atraso>0?'red':''}">${c.atraso>0?money(c.atraso):'—'}</b></div>
+    <div><span>Ganancia (interés)</span><b>${money(c.ganancia)}</b></div>
+  </div>
+  <div class="mut">${tag(c.estado)} ${c.venc} de ${c.n} cuotas vencidas · ${c.prox?`próxima cuota pendiente: ${fdate(c.prox)}`:'préstamo liquidado'} · última cuota: ${fdate(c.fin)}</div>
+  <div class="prog" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+  ${l.nota?`<p class="mut">${esc(l.nota)}</p>`:''}</div>
+  <h2>Cuotas día por día</h2>
+  <p class="mut" style="margin-top:-6px">Toca una cuota para marcarla: verde si pagó a tiempo, amarillo si pagó tarde. Si no pagó, déjala sin marcar: se pone roja sola cuando pasa su fecha. También puedes tocar una cuota ya marcada para cambiarla.</p>
+  <p class="mut">${[['ok','pagó a tiempo'],['late','pagó tarde'],['miss','no pagó'],['fut','pendientes']].map(([s,t])=>{const k=c.cells.filter(x=>x.st===s||(s==='fut'&&x.st==='today')).length;return`<span class="dot st-${s}"></span> ${k} ${t}`}).join(' &nbsp; ')}</p>
+  <div class="cal">${c.cells.map(x=>{const d=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.st==='miss'?(x.partial?'Parcial':'No pagó'):x.st==='today'?'Hoy':'';
+    return`<button class="cell st-${x.st}" data-act="mark" data-id="${esc(l.id)}" data-k="${x.k}" title="Cuota ${x.k+1}: ${fdate(x.f)}${x.when?' · pagada el '+fdate(x.when):''}"><span>${d.toLocaleDateString('es',{weekday:'short'})}</span><b>${d.getDate()}</b><span>${d.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i></button>`}).join('')}</div>
+  <h2 style="margin-top:28px">Pagos recibidos (${c.pagos.length})</h2>
+  ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Nota</th><th></th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td class="mut">${esc(g.nota)}</td><td class="r"><button class="sm danger" data-act="delpay" data-id="${esc(g.id)}">Quitar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Todavía no hay pagos registrados.</div>'}`;
+}
+
+/* ---------- formularios ---------- */
+let confirmKey=null;
+function openDlg(html,onSubmit){
+  $('#dlg').innerHTML=html;$('#ov').classList.add('on');
+  const f=$('#dlg form');
+  f.addEventListener('submit',e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));f.querySelectorAll('input[type=checkbox]').forEach(x=>d[x.name]=x.checked);if(onSubmit(d,e.submitter)!==false)closeDlg()});
+  const first=f.querySelector('input,select');first&&first.focus();
+  return f;
+}
+function closeDlg(){$('#ov').classList.remove('on');$('#dlg').innerHTML=''}
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov'||e.target.dataset.act==='cancel')closeDlg()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ov').classList.contains('on'))closeDlg()});
+const acts='<div class="acts"><button type="button" data-act="cancel">Cancelar</button><button class="pri" type="submit">Guardar</button></div>';
+
+function cliForm(id){
+  const c=id?S.docs.get(id):{};
+  openDlg(`<h2>${id?'Editar cliente':'Nuevo cliente'}</h2><form>
+  <label>Nombre<input name="nombre" required value="${esc(c.nombre)}" autocomplete="off"></label>
+  <div class="row"><label>Teléfono<input name="tel" type="tel" value="${esc(c.tel)}"></label><label>Dirección<input name="dir" value="${esc(c.dir)}"></label></div>
+  <label>Nota<textarea name="nota" rows="2">${esc(c.nota)}</textarea></label>${acts}</form>`,d=>{
+    const nid=id||uid();
+    put(nid,{...c,t:'c',nombre:d.nombre.trim(),tel:d.tel.trim(),dir:d.dir.trim(),nota:d.nota.trim(),creado:c.creado||new Date().toISOString()});
+    if(!id){V.tab='cli';V.cli=nid;render()}
+  });
+}
+function loanForm(id,cliId){
+  const cs=of('c').sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  if(!cs.length){cliForm();return}
+  const p0=id?S.docs.get(id):{cliente:cliId||'',monto:'',tasa:20,dias:30,frec:'d',inicio:todayS(),domingos:false};const p={...p0,dias:plazoDias(p0)};
+  const f=openDlg(`<h2>${id?'Editar préstamo':'Nuevo préstamo'}</h2><form>
+  <label>Cliente<select name="cliente" required><option value="">Elige un cliente…</option>${cs.map(c=>`<option value="${esc(c.id)}"${c.id===p.cliente?' selected':''}>${esc(c.nombre)}</option>`).join('')}</select></label>
+  <label>Monto del préstamo (S/)<input name="monto" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(p.monto)}"></label>
+  <div><label>Interés que se cobrará (%)<input name="tasa" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(p.tasa)}"></label><div class="chips" data-for="tasa">${[10,15,20,25,30,40].map(v=>`<button type="button" class="sm" data-v="${v}">${v}%</button>`).join('')}</div></div>
+  <div><label>Plazo (días)<input name="dias" type="number" min="1" step="1" required value="${esc(p.dias)}"></label><div class="chips" data-for="dias">${[15,20,24,30,45,60,90].map(v=>`<button type="button" class="sm" data-v="${v}">${v} días</button>`).join('')}</div></div>
+  <label>Frecuencia de pago<select name="frec">${Object.entries(FREQ).map(([k,v])=>`<option value="${k}"${k===p.frec?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label>Fecha de entrega<input name="inicio" type="date" required value="${esc(p.inicio)}"></label>
+  <label class="chk" id="domRow"><input type="checkbox" name="domingos"${p.domingos?' checked':''}> Cobrar también los domingos</label>
+  <label>Nota<input name="nota" value="${esc(p.nota)}"></label>
+  <div class="prev" id="prev"></div>${acts}</form>`,d=>{
+    const nid=id||uid();
+    const dias=Math.max(1,parseInt(d.dias)||1);put(nid,{...p0,t:'p',cliente:d.cliente,monto:+d.monto,tasa:+d.tasa,dias,cuotas:nCuotas({dias,frec:d.frec}),frec:d.frec,inicio:d.inicio,domingos:!!d.domingos,nota:(d.nota||'').trim(),creado:p.creado||new Date().toISOString()});
+    V.tab='pre';V.pre=nid;render();
+  });
+  const upd=()=>{
+    const d=Object.fromEntries(new FormData(f));d.domingos=f.domingos.checked;
+    $('#domRow').style.display=d.frec==='d'?'flex':'none';
+    const dias=Math.max(1,parseInt(d.dias)||1),m=+d.monto||0,n=nCuotas({dias,frec:d.frec}),tot=r2(m*(1+(+d.tasa||0)/100));
+    const fs=d.inicio?fechas({...d,dias}):[];
+    f.querySelectorAll('.chips button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===+(b.parentNode.dataset.for==='tasa'?d.tasa:d.dias))));
+    $('#prev').innerHTML=m?`${money(m)} al ${+d.tasa||0}% por ${dias} días. Total a pagar <b>${money(tot)}</b> en ${n} cuotas de <b>${money(tot/n)}</b> (${FREQ[d.frec].toLowerCase()}). Ganancia: ${money(tot-m)}.${fs.length?` Primera cuota: ${fdate(fs[0])}, última: ${fdate(fs[fs.length-1])}.`:''}`:'Escribe el monto para ver el plan de pagos.';
+  };
+  f.addEventListener('input',upd);f.addEventListener('click',e=>{const b=e.target.closest('.chips button');if(!b)return;f[b.parentNode.dataset.for].value=b.dataset.v;upd()});upd();
+}
+function payForm(loanId){
+  const l=S.docs.get(loanId);if(!l)return;const c=calc({id:loanId,...l});
+  const sug=c.atraso>0?Math.min(c.saldo,c.atraso):Math.min(c.saldo,c.cuota);
+  openDlg(`<h2>Registrar pago</h2><p class="mut" style="margin-top:-6px">${esc(cliName(l.cliente))} · saldo ${money(c.saldo)} · cuota ${money(c.cuota)}${c.atraso>0?` · <span class="red">atrasado ${money(c.atraso)}</span>`:''}</p><form>
+  <div class="row"><label>Monto (S/)<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${r2(sug)}"></label><label>Fecha<input name="fecha" type="date" required value="${todayS()}"></label></div>
+  <label>Nota<input name="nota" placeholder="Opcional"></label>${acts}</form>`,d=>{
+    const m=+d.monto;if(!(m>0))return false;
+    put(uid(),{t:'g',prestamo:loanId,monto:r2(m),fecha:d.fecha,nota:(d.nota||'').trim(),creado:new Date().toISOString()});
+  });
+  const inp=$('#dlg input[name=monto]');inp.select();
+}
+let lastPay=null,toastTimer=null;
+function quickPay(loanId,amt,fecha,k){
+  amt=r2(amt);if(!(amt>0))return;const id=uid();lastPay=id;
+  put(id,{t:'g',prestamo:loanId,monto:amt,fecha,...(Number.isInteger(k)?{cuota:k}:{}),nota:'',creado:new Date().toISOString()});
+  $('#toastT').textContent='Pago de '+money(amt)+' registrado ('+fdate(fecha)+')';$('#toast').classList.add('on');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('on'),15000);
+}
+$('#undo').onclick=()=>{if(lastPay){del(lastPay);lastPay=null}$('#toast').classList.remove('on')};
+function cellDlg(loanId,k){
+  const l=S.docs.get(loanId);if(!l)return;const c=calc({id:loanId,...l});const x=c.cells[k];if(!x)return;
+  const hoy=todayS(),nextDay=s=>{const d=pd(s);d.setDate(d.getDate()+1);return iso(d)};
+  const lateDef=x.f<hoy?hoy:nextDay(x.f);
+  const head=`<h2>Cuota ${k+1} de ${c.n} · ${fdate(x.f)}</h2><p class="mut" style="margin-top:-6px">${esc(cliName(l.cliente))} · cuota ${money(c.cuota)}</p>`;
+  const bG='style="background:var(--ok);border-color:var(--ok);color:#fff"',bA='style="background:var(--amb);border-color:var(--amb);color:#fff"';
+  if(!x.when){
+    const amt=x.falta;
+    openDlg(head+`<form>
+      <label>Monto que pagó (S/)<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${amt}"></label>
+      <button type="submit" id="cOk" ${bG}>✓ Pagó a tiempo (${fdate(x.f<=hoy?x.f:hoy)})</button>
+      <div class="panel" style="margin:0;padding:12px"><label>Fecha en que pagó tarde<input name="fl" type="date" value="${lateDef}"></label>
+      <button type="submit" id="cLate" ${bA} style="margin-top:10px;width:100%">Pagó tarde (amarillo)</button></div>
+      <p id="cMsg" class="mut" style="margin:0"></p>
+      <p class="mut" style="margin:0">Si no pagó, no marques nada: la cuota se pone roja sola cuando pasa su fecha.</p>
+      <div class="acts"><button type="button" data-act="cancel">Cancelar</button></div></form>`,(d,sub)=>{
+        const m=+d.monto;if(!(m>0))return false;
+        if(sub&&sub.id==='cLate'){if(!d.fl||d.fl<=x.f){$('#cMsg').textContent='Para que sea "tarde", la fecha debe ser después del '+fdate(x.f)+'.';return false}quickPay(loanId,m,d.fl,k)}
+        else quickPay(loanId,m,x.f<=hoy?x.f:hoy,k);
+      });
+    $('#cLate').setAttribute('style',bA.slice(7,-1)+';margin-top:10px;width:100%');
+  }else{
+    const g=c.pagos.find(z=>z.id===x.gid);
+    if(!g)return;
+    openDlg(head+`<form>
+      <p style="margin:0">${x.st==='ok'?'<span class="tag ok">Pagó a tiempo</span>':'<span class="tag late" style="color:var(--amb);background:color-mix(in srgb,var(--amb) 15%,transparent)">Pagó tarde</span>'} el ${fdate(x.when)} con un pago de ${money(g.monto)}.</p>
+      ${x.st==='late'?`<button type="submit" id="cOk" ${bG}>Cambiar a "pagó a tiempo" (${fdate(x.f)})</button>`:''}
+      <div class="panel" style="margin:0;padding:12px"><label>${x.st==='late'?'Corregir fecha de pago':'Fecha en que pagó tarde'}<input name="fl" type="date" value="${x.st==='late'?x.when:(x.f<hoy?hoy:nextDay(x.f))}"></label>
+      <button type="submit" id="cLate" style="margin-top:10px;width:100%">${x.st==='late'?'Guardar fecha':'Cambiar a "pagó tarde" (amarillo)'}</button></div>
+      <button type="submit" id="cDel" class="danger">✗ No pagó: quitar este pago</button>
+      <p id="cMsg" class="mut" style="margin:0"></p>
+      <div class="acts"><button type="button" data-act="cancel">Cancelar</button></div></form>`,(d,sub)=>{
+        const s=sub&&sub.id;
+        if(s==='cDel'){del(g.id);return}
+        if(s==='cOk'){put(g.id,{...S.docs.get(g.id),fecha:x.f});return}
+        if(s==='cLate'){if(!d.fl||d.fl<=x.f){$('#cMsg').textContent='Para que sea "tarde", la fecha debe ser después del '+fdate(x.f)+'.';return false}put(g.id,{...S.docs.get(g.id),fecha:d.fl});return}
+        return false;
+      });
+    $('#cLate').setAttribute('style','background:var(--amb);border-color:var(--amb);color:#fff;margin-top:10px;width:100%');
+  }
+}
+function confirmDel(btn,key,fn){
+  if(confirmKey===key){confirmKey=null;fn();return}
+  confirmKey=key;btn.textContent='¿Seguro? Toca otra vez';
+  setTimeout(()=>{if(confirmKey===key){confirmKey=null;render()}},4000);
+}
+
+/* ---------- eventos ---------- */
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;V.tab=b.dataset.tab;if(V.tab==='cli')V.cli=null;if(V.tab==='pre')V.pre=null;render()});
+$('#bNewCli').onclick=$('#bNewCli2').onclick=()=>cliForm();
+$('#bNewLoan').onclick=$('#bNewLoan2').onclick=()=>loanForm();
+$('#qCli').addEventListener('input',render);
+{const sh=(n)=>{const d=pd($('#bDate').value||todayS());d.setDate(d.getDate()+n);$('#bDate').value=iso(d);render()};
+ $('#dPrev').onclick=()=>sh(-1);$('#dNext').onclick=()=>sh(1);$('#dHoy').onclick=()=>{$('#bDate').value=todayS();render()};
+ $('#bDate').addEventListener('change',render);$('#bMes').addEventListener('change',render);
+ const shm=n=>{const[y,m]=($('#bMes').value||todayS().slice(0,7)).split('-').map(Number);const d=new Date(y,m-1+n,1);$('#bMes').value=d.getFullYear()+'-'+pad(d.getMonth()+1);render()};
+ $('#mPrev').onclick=()=>shm(-1);$('#mNext').onclick=()=>shm(1);}
+$('#fPre').addEventListener('change',render);
+$('main').addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t)return;const id=t.dataset.id,a=t.dataset.act;
+  if(a==='newcli')cliForm();
+  else if(a==='pay')payForm(id);
+  else if(a==='payday'){const l=S.docs.get(id);if(!l)return;const c=calc({id,...l});const x=c.cells.find(z=>z.f===t.dataset.d);if(!x)return;const L={...l,id,c};quickPay(id,x.falta,x.f,x.k)}
+  else if(a==='copylink'){navigator.clipboard.writeText($('#clink').href).then(()=>{t.textContent='Copiado ✓'},()=>{t.textContent='No se pudo copiar'})}
+  else if(a==='copyedc'){const tx=$('#edc').textContent;navigator.clipboard.writeText(tx).then(()=>{t.textContent='Copiado ✓'},()=>{t.textContent='No se pudo copiar'})}
+  else if(a==='quick'){const l=S.docs.get(id);if(!l)return;const c=calc({id,...l});const x=c.cells.find(x=>!x.when);if(x)quickPay(id,x.falta,todayS(),x.k)}
+  else if(a==='mark')cellDlg(id,+t.dataset.k);
+  else if(a==='openpre'){V.tab='pre';V.pre=id;render();scrollTo(0,0)}
+  else if(a==='opencli'){V.cli=id;render();scrollTo(0,0)}
+  else if(a==='backcli'){V.cli=null;render()}
+  else if(a==='backpre'){V.pre=null;render()}
+  else if(a==='newloan')loanForm(null,id);
+  else if(a==='editcli')cliForm(id);
+  else if(a==='editloan')loanForm(id);
+  else if(a==='delpay')confirmDel(t,'g'+id,()=>del(id));
+  else if(a==='delloan')confirmDel(t,'p'+id,()=>{of('g').filter(g=>g.prestamo===id).forEach(g=>del(g.id));V.pre=null;del(id)});
+  else if(a==='delcli')confirmDel(t,'c'+id,()=>{const ps=of('p').filter(p=>p.cliente===id);ps.forEach(p=>{of('g').filter(g=>g.prestamo===p.id).forEach(g=>del(g.id));del(p.id)});V.cli=null;del(id)});
+});
+$('#bImport').onclick=()=>{
+  openDlg(`<h2>Importar datos</h2><p class="mut">En la versión anterior de la app toca "Copiar todos mis datos" y pega aquí el texto.</p><form><label>Datos<textarea name="j" rows="6" required></textarea></label><p id="impMsg" class="mut"></p>${acts}</form>`,d=>{
+    let o;try{o=JSON.parse(d.j)}catch(e){$('#impMsg').textContent='El texto no es válido. Cópialo otra vez.';return false}
+    importar(o);
+  });
+};
+async function importar(o){
+  const map={},ent=Object.entries(o||{});let n=0;note('Importando…');
+  for(const t of ['c','p','g'])for(const [oid,v] of ent){if(!v||v.t!==t)continue;const id=uid();map[oid]=id;const x={...v};
+    if(t==='p'){if(!map[x.cliente])continue;x.cliente=map[x.cliente]}
+    if(t==='g'){if(!map[x.prestamo])continue;x.prestamo=map[x.prestamo]}
+    delete x.token;delete x.owner;
+    const {error}=await sb.from(TBL[t]).insert(row(id,x));if(error){note('Error al importar: '+error.message);return}n++}
+  await load();note('Importados '+n+' registros.');
+}
+render();init();
+}
+</script>
+</body>
+</html>

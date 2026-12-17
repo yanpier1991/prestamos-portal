@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mi préstamo</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e9ecf5);--mut:light-dark(#5a6070,#9aa2b8);--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#d7ddf0,#26304d);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--red:light-dark(#c8231e,#ff7a72);--ok:light-dark(#0f7a3e,#5fd39a);--amb:light-dark(#a15c00,#f0b35a);--card:light-dark(#fff,#0f1426)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,b.n{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600}
+h1{margin:0;font-size:clamp(26px,6vw,40px);line-height:1.05}
+h2{font-size:20px;margin:24px 0 10px}
+header{background:var(--blue);color:#fff;padding:22px 0}
+header p{margin:4px 0 0;opacity:.85;font-size:14px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+main{padding:20px 0 48px}
+.card{background:var(--zone);border-radius:12px;padding:18px;margin-bottom:24px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:10px 0}
+.big span{display:block;font-size:13px;color:var(--mut)}
+.big b{font:600 22px "Space Grotesk",sans-serif;overflow-wrap:anywhere}
+.red{color:var(--red)}
+.mut{color:var(--mut);font-size:14px}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:3px 10px;border-radius:99px}
+.tag.late{background:color-mix(in srgb,var(--red) 15%,transparent);color:var(--red)}
+.tag.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.tag.done{background:var(--bg);color:var(--mut)}
+.prog{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:8px 0}
+.prog i{display:block;height:100%;background:var(--blue2)}
+.cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.cell{min-height:74px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;border-radius:8px;border:1px solid var(--line);background:var(--card)}
+.cell b{font:600 19px "Space Grotesk",sans-serif}.cell span{font-size:13px;color:var(--mut)}.cell i{font-style:normal;font-size:13px;font-weight:600;min-height:1.15em}
+.st-ok{background:color-mix(in srgb,var(--ok) 16%,var(--bg));color:var(--ok);border-color:transparent}
+.st-late{background:color-mix(in srgb,var(--amb) 18%,var(--bg));color:var(--amb);border-color:transparent}
+.st-miss{background:color-mix(in srgb,var(--red) 14%,var(--bg));color:var(--red);border-color:var(--red)}
+.st-today{border:2px solid var(--blue2);color:var(--blue2)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);padding:6px 8px;border-bottom:2px solid var(--ink)}
+td{padding:8px;border-bottom:1px solid var(--line)}
+.r{text-align:right}
+.empty{padding:28px;text-align:center;color:var(--mut);background:var(--zone);border-radius:10px}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1 id="nom">Mi préstamo</h1><p id="upd">Cargando…</p></div></header>
+<main class="wrap" id="main"><div class="empty">Cargando tu información…</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('es',{minimumFractionDigits:2,maximumFractionDigits:2});
+const MON='S/ ';const money=n=>MON+nf.format(Math.round((+n||0)*100)/100);
+const r2=n=>Math.round(n*100)/100;
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const todayS=()=>iso(new Date());
+const fdate=s=>s?pd(s).toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'}):'';
+const FREQ={d:'Diario',s:'Semanal',q:'Quincenal',m:'Mensual'};
+const PER={d:1,s:7,q:15,m:30};
+const nCuotas=p=>p.dias?Math.max(1,Math.ceil((+p.dias)/(PER[p.frec]||1))):Math.max(1,+p.cuotas||1);
+const plazoDias=p=>p.dias?+p.dias:Math.max(1,+p.cuotas||1)*(PER[p.frec]||1);
+function fechas(p){
+  const out=[],n=nCuotas(p),st=pd(p.inicio);
+  if(p.frec==='d'){const d=new Date(st);while(out.length<n){d.setDate(d.getDate()+1);if(!p.domingos&&d.getDay()===0)continue;out.push(iso(d))}}
+  else if(p.frec==='s'||p.frec==='q'){const k=p.frec==='s'?7:15;for(let i=1;i<=n;i++){const d=new Date(st);d.setDate(d.getDate()+k*i);out.push(iso(d))}}
+  else{for(let i=1;i<=n;i++){const d=new Date(st.getFullYear(),st.getMonth()+i,1);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(st.getDate(),last));out.push(iso(d))}}
+  return out;
+}
+function calc(p){
+  const total=r2((+p.monto||0)*(1+(+p.tasa||0)/100)),n=nCuotas(p),cuota=r2(total/n);
+  const pagos=[...(p.pagos||[])].sort((a,b)=>a.fecha<b.fecha?1:-1);
+  const pagado=r2(pagos.reduce((s,g)=>s+(+g.monto||0),0));
+  const fs=fechas(p),hoy=todayS();
+  const venc=fs.filter(f=>f<=hoy).length;
+  const esperado=venc>=n?total:r2(venc*cuota);
+  const saldo=r2(Math.max(0,total-pagado));
+  const atraso=r2(Math.max(0,esperado-pagado));
+  const idx=Math.min(n-1,Math.floor((pagado+0.005)/cuota));
+  const prox=saldo>0?fs[idx]:null;
+  const dias=atraso>0&&prox?Math.round((pd(hoy)-pd(prox))/864e5):0;
+  const hoyToca=fs.includes(hoy);
+  const byD=(a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:((a.creado||'')<(b.creado||'')?-1:1);
+  const isTag=g=>Number.isInteger(g.cuota)&&g.cuota>=0&&g.cuota<n;
+  const pool=pagos.filter(g=>!isTag(g)).sort(byD).map(g=>({g,left:+g.monto||0}));
+  let carry=0;
+  const cells=fs.map((f,k)=>{const T=k===n-1?total:r2((k+1)*cuota),amt=r2(T-r2(k*cuota));
+    const tg=pagos.filter(g=>isTag(g)&&g.cuota===k).sort(byD);
+    let fill=tg.reduce((s,g)=>s+(+g.monto||0),0)+carry,when=tg.length?tg[tg.length-1].fecha:null,gid=tg.length?tg[tg.length-1].id:null;carry=0;
+    for(const q of pool){if(fill>=amt-0.005)break;if(q.left<=0.005)continue;const use=Math.min(q.left,amt-fill);q.left-=use;fill+=use;if(!when||q.g.fecha>when)when=q.g.fecha;gid=q.g.id}
+    if(fill>amt+0.005){carry=fill-amt;fill=amt}
+    const done=fill>=amt-0.005;if(!done)when=null;
+    const st=done?(when<=f?'ok':'late'):f<hoy?'miss':f===hoy?'today':'fut';
+    return{f,k,T,amt,when,gid:done?gid:null,st,partial:!done&&fill>0.005,falta:r2(Math.max(0,amt-fill))}});
+  const estado=saldo<=0?'done':atraso>0?'late':'ok';
+  return{total,n,cuota,pagos,pagado,saldo,atraso,prox,dias,hoyToca,estado,venc,cells,fin:fs[fs.length-1],ganancia:r2(total-(+p.monto||0))};
+}
+
+const SB_URL='https://lddqejyjwxfnlemvmpiz.supabase.co',SB_KEY='sb_publishable_XYBwAjFvELaXWp4e9vfOng_gnpeJKgj';
+const k=new URLSearchParams(location.search).get('k')||'';
+let sb=null,last=null;
+function render(d){
+  $('#nom').textContent='Hola, '+d.nombre;
+  if(!d.prestamos.length){$('#main').innerHTML='<div class="empty">No tienes préstamos registrados.</div>';return}
+  $('#main').innerHTML=d.prestamos.map(p=>{const c=calc(p),pct=Math.min(100,c.total?c.pagado/c.total*100:0);
+    const tg=c.estado==='done'?'<span class="tag done">Pagado completo</span>':c.estado==='late'?'<span class="tag late">Tienes cuotas atrasadas</span>':'<span class="tag ok">Estás al día</span>';
+    const cnt=[['ok','a tiempo'],['late','tarde'],['miss','sin pagar'],['fut','por pagar']].map(([s,t])=>{const n=c.cells.filter(x=>x.st===s||(s==='fut'&&x.st==='today')).length;return`<span class="dot st-${s}"></span> ${n} ${t}`}).join(' &nbsp; ');
+    return`<section class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">Préstamo de ${money(p.monto)}</h2>${tg}</div>
+    <div class="mut">Entregado el ${fdate(p.inicio)} · ${(+p.tasa||0)}% · ${plazoDias(p)} días · pago ${(FREQ[p.frec]||'').toLowerCase()}</div>
+    <div class="big">
+      <div><span>Saldo pendiente</span><b>${money(c.saldo)}</b></div>
+      <div><span>Ya pagaste</span><b>${money(c.pagado)}</b></div>
+      <div><span>Cuota</span><b>${money(c.cuota)}</b></div>
+      <div><span>Atrasado</span><b class="${c.atraso>0?'red':''}">${c.atraso>0?money(c.atraso):'—'}</b></div>
+    </div>
+    <div class="prog" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+    <div class="mut">Total a pagar ${money(c.total)}${c.prox?` · próxima cuota: <b>${fdate(c.prox)}</b>`:''}</div>
+    <h2>Tus cuotas</h2><p class="mut">${cnt}</p>
+    <div class="cal">${c.cells.map(x=>{const dt=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.st==='miss'?(x.partial?'Parcial':'Debe'):x.st==='today'?'Hoy':'';return`<div class="cell st-${x.st}" title="Cuota ${x.k+1}${x.when?' · pagada el '+fdate(x.when):''}"><span>${dt.toLocaleDateString('es',{weekday:'short'})}</span><b>${dt.getDate()}</b><span>${dt.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i></div>`}).join('')}</div>
+    <h2>Tus pagos (${c.pagos.length})</h2>
+    ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aún no hay pagos.</div>'}
+    </section>`}).join('');
+}
+async function load(){
+  if(!sb)return;
+  const {data,error}=await sb.rpc('portal',{k});
+  if(error){$('#upd').textContent='No se pudo actualizar. Reintentando…';return}
+  if(!data){$('#main').innerHTML='<div class="empty">Este enlace no es válido. Pide uno nuevo a quien te hizo el préstamo.</div>';$('#upd').textContent='';return}
+  last=new Date();render(data);tick();
+}
+function tick(){if(last)$('#upd').textContent='Actualizado a las '+last.toLocaleTimeString('es',{hour:'numeric',minute:'2-digit'})+' · se actualiza solo · solo lectura'}
+if(!k||k.length<24){$('#main').innerHTML='<div class="empty">Falta el código en el enlace. Ábrelo tal como te lo enviaron.</div>';$('#upd').textContent=''}
+else if(!window.supabase){$('#main').innerHTML='<div class="empty">No se pudo cargar. Revisa tu conexión y vuelve a abrir el enlace.</div>'}
+else{sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false}});load();setInterval(()=>{if(!document.hidden)load()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()})}
+}
+</script>
+</body>
+</html>
