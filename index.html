@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e9ecf5);--mut:light-dark(#5a6070,#9aa2b8);--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#d7ddf0,#26304d);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--red:light-dark(#c8231e,#ff7a72);--ok:light-dark(#0f7a3e,#5fd39a);--card:light-dark(#fff,#0f1426);--amb:light-dark(#a15c00,#f0b35a)}
+:root{--on:#fff;color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d12,#e9ecf5);--mut:light-dark(#5a6070,#9aa2b8);--zone:light-dark(#eef2ff,#131a30);--line:light-dark(#d7ddf0,#26304d);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--red:light-dark(#c8231e,#ff7a72);--ok:light-dark(#0f7a3e,#5fd39a);--card:light-dark(#fff,#0f1426);--amb:light-dark(#a15c00,#f0b35a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -17,15 +17,16 @@ h1{margin:0;font-size:clamp(26px,5vw,40px);line-height:1.05}
 h2{font-size:22px;margin:0 0 12px}
 h3{font-size:17px;margin:0}
 .scroll{overflow-x:auto}
-header{background:var(--blue);color:#fff}
+header{background:var(--blue);color:var(--on)}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
 .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:22px 16px 0}
 .top p{margin:4px 0 0;opacity:.85;font-size:14px}
-nav{display:flex;gap:4px;padding:16px 16px 0;overflow-x:auto}
-nav button{background:transparent;color:#fff;border:0;border-radius:8px 8px 0 0;padding:12px 18px;font:600 16px Inter,sans-serif;min-height:44px;cursor:pointer;opacity:.8}
-nav button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
+nav{display:flex;gap:6px;padding:16px 16px 0;overflow-x:auto}
+nav button{background:color-mix(in srgb,var(--on) 16%,transparent);color:var(--on);border:0;border-radius:8px 8px 0 0;padding:12px 18px;font:600 16px Inter,sans-serif;min-height:44px;cursor:pointer}
+nav button:hover{background:color-mix(in srgb,var(--on) 28%,transparent)}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:inset 0 3px 0 var(--blue)}
 button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button.pri{background:var(--blue);border-color:var(--blue);color:var(--on)}
 button.sm{min-height:36px;padding:6px 12px;font-size:14px}
 button.danger{color:var(--red);border-color:currentColor}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
@@ -109,10 +110,10 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
     <div class="top">
       <div><h1 id="appName">Control de préstamos</h1><p id="today"></p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="bCfg" aria-label="Configuración" title="Configuración" style="background:transparent;color:#fff;border-color:#fff;padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-        <button id="bell" aria-label="Capturas de Yape nuevas" title="Capturas de Yape nuevas" style="background:transparent;color:#fff;border-color:#fff;position:relative;padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bellN"></span></button>
-        <button class="pri" id="bNewCli" style="background:#fff;color:var(--blue);border-color:#fff">+ Cliente</button>
-        <button id="bNewLoan" style="background:transparent;color:#fff;border-color:#fff">+ Préstamo</button>
+        <button id="bCfg" aria-label="Configuración" title="Configuración" style="background:transparent;color:var(--on);border-color:var(--on);padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        <button id="bell" aria-label="Capturas de Yape nuevas" title="Capturas de Yape nuevas" style="background:transparent;color:var(--on);border-color:var(--on);position:relative;padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bellN"></span></button>
+        <button class="pri" id="bNewCli" style="background:var(--on);color:var(--blue);border-color:var(--on)">+ Cliente</button>
+        <button id="bNewLoan" style="background:transparent;color:var(--on);border-color:var(--on)">+ Préstamo</button>
       </div>
     </div>
     <nav role="tablist">
@@ -444,10 +445,11 @@ function rPreDet(l){
 const CFG_DEF={nombre:'Control de préstamos',moneda:'S/',color:'#1240e0',tasa:20,dias:30,frec:'d',domingos:false,tasas:'10, 15, 20, 25, 30, 40',plazos:'15, 20, 24, 30, 45, 60, 90',yape:'',titular:'',tel:''};
 const cfg=()=>({...CFG_DEF,...((S.docs.get('config')||{}).data||{})});
 const nums=s=>String(s||'').split(/[,;\s]+/).map(Number).filter(n=>n>0&&n<100000).slice(0,10);
+function onColor(hex){const L=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);const lum=.2126*L[0]+.7152*L[1]+.0722*L[2];return 1.05/(lum+.05)>=4.5?'#ffffff':'#0b0d12'}
 function applyCfg(){
   const c=cfg();MON=(String(c.moneda||'S/').trim().slice(0,5)||'S/')+' ';
   $('#appName').textContent=c.nombre||CFG_DEF.nombre;document.title=c.nombre||CFG_DEF.nombre;
-  if(/^#[0-9a-f]{6}$/i.test(c.color||''))document.documentElement.style.setProperty('--blue',c.color);
+  if(/^#[0-9a-f]{6}$/i.test(c.color||'')){const st=document.documentElement.style;st.setProperty('--blue',c.color);st.setProperty('--on',onColor(c.color))}
 }
 let extraCfg=()=>'<h3 style="margin-top:6px">Seguridad</h3><label>Nueva contraseña (déjalo vacío para no cambiarla)<input name="pw" type="password" minlength="6" autocomplete="new-password"></label>',extraSave=async d=>{if(d.pw){const r=await sb.auth.updateUser({password:d.pw});note(r.error?'No se pudo cambiar la contraseña: '+r.error.message:'Contraseña cambiada.')}};
 function cfgForm(){
