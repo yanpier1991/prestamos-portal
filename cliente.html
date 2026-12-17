@@ -36,6 +36,7 @@ main{padding:20px 0 48px}
 .st-late{background:color-mix(in srgb,var(--amb) 18%,var(--bg));color:var(--amb);border-color:transparent}
 .st-miss{background:color-mix(in srgb,var(--red) 14%,var(--bg));color:var(--red);border-color:var(--red)}
 .st-today{border:2px solid var(--blue2);color:var(--blue2)}
+.cell.part{border:2px dashed var(--amb)}.cell.part i{color:var(--amb)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;border:1px solid var(--line)}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{text-align:left;font-size:13px;color:var(--mut);padding:6px 8px;border-bottom:2px solid var(--ink)}
@@ -120,7 +121,7 @@ function render(d){
     <div class="prog" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="mut">Total a pagar ${money(c.total)}${c.prox?` · próxima cuota: <b>${fdate(c.prox)}</b>`:''}</div>
     <h2>Tus cuotas</h2><p class="mut">${cnt}</p>
-    <div class="cal">${c.cells.map(x=>{const dt=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.st==='miss'?(x.partial?'Parcial':'Debe'):x.st==='today'?'Hoy':'';return`<div class="cell st-${x.st}" title="Cuota ${x.k+1}${x.when?' · pagada el '+fdate(x.when):''}"><span>${dt.toLocaleDateString('es',{weekday:'short'})}</span><b>${dt.getDate()}</b><span>${dt.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i></div>`}).join('')}</div>
+    <div class="cal">${c.cells.map(x=>{const dt=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.partial?'Falta '+nf.format(x.falta):x.st==='miss'?'Debe':x.st==='today'?'Hoy':'';return`<div class="cell st-${x.st}${x.partial?' part':''}" title="Cuota ${x.k+1}${x.when?' · pagada el '+fdate(x.when):''}"><span>${dt.toLocaleDateString('es',{weekday:'short'})}</span><b>${dt.getDate()}</b><span>${dt.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i></div>`}).join('')}</div>
     <h2>Tus pagos (${c.pagos.length})</h2>
     ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aún no hay pagos.</div>'}
     </section>`}).join('');
