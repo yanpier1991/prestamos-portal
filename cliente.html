@@ -174,13 +174,13 @@ async function ocrMonto(w,img){
   if(i<0)return res;
   const a=lines[i].bbox,nx=lines.slice(i+1).find(l=>/[a-záéíóúñ]{3}/i.test(l.text));
   const y0=a.y1+2,y1=nx?nx.bbox.y0-2:a.y1+(a.y1-a.y0)*4;
-  await w.setParameters({tessedit_char_whitelist:'S/0123456789.,',tessedit_pageseg_mode:'7'});
+  const lh=a.y1-a.y0,left=Math.max(0,Math.round(a.x0+1.75*lh));
+  await w.setParameters({tessedit_char_whitelist:'0123456789.,',tessedit_pageseg_mode:'7'});
   try{
-    const r2=await w.recognize(img,{rectangle:{left:0,top:y0,width:Math.min(img.width||99999,a.x1*3),height:Math.max(10,y1-y0)}},{blocks:true});
+    const r2=await w.recognize(img,{rectangle:{left,top:y0,width:Math.round(lh*12),height:Math.max(10,y1-y0)}},{blocks:true});
     const sy=[];(r2.data.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>l.words.forEach(x=>x.symbols.forEach(z=>sy.push(z))))));
-    const ht=z=>z.bbox.y1-z.bbox.y0;let run='',ref=0;
-    for(let j=sy.length-1;j>=0;j--){const z=sy[j];if(/[.,]/.test(z.text)){run=z.text+run;continue}if(!/\d/.test(z.text))break;if(!ref)ref=ht(z);if(ht(z)<ref*0.75||ht(z)>ref*1.3)break;run=z.text+run}
-    run=run.replace(/^[.,]+/,'');
+    const H=Math.max(0,...sy.filter(z=>/\d/.test(z.text)).map(z=>z.bbox.y1-z.bbox.y0));
+    let run=sy.filter(z=>/[.,]/.test(z.text)||(z.bbox.y1-z.bbox.y0)>=H*0.6).map(z=>z.text).join('').replace(/^[.,]+|[.,]+$/g,'');
     if(/,\d{3}($|[.,])/.test(run))run=run.replace(/,/g,'');run=run.replace(',','.');
     const n=parseFloat(run);if(n>0&&n<1e6)res.monto=n;
   }finally{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'})}
@@ -194,7 +194,7 @@ async function leerYape(file){
   if(ocrCache.has(file))return ocrCache.get(file);
   const w=await getWorker();
   const bmp=await createImageBitmap(file);
-  const top=Math.round(bmp.height*0.05),h=Math.round(bmp.height*0.70),sc=Math.max(1,1100/bmp.width);
+  const top=0,h=bmp.height,sc=Math.max(1,1100/bmp.width);
   const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(h*sc);
   const cx=cv.getContext('2d');cx.filter='grayscale(1) contrast(1.4)';cx.drawImage(bmp,0,top,bmp.width,h,0,0,cv.width,cv.height);
   const res=await ocrMonto(w,cv);
