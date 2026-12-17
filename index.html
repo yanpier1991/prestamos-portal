@@ -121,6 +121,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
 <div id="note"></div>
 <main class="wrap">
   <section id="v-res">
+    <div id="comp"></div>
     <div class="kpis" id="kpis"></div>
     <div class="bar"><h2 style="margin:0">Para cobrar hoy y atrasados</h2><span class="mut" id="cobN"></span></div>
     <div id="cobrar"><div class="loading">Cargando datos…</div></div>
@@ -191,17 +192,18 @@ $('#today').textContent='Hoy: '+new Date().toLocaleDateString('es',{weekday:'lon
 /* ---------- almacenamiento (Supabase) ---------- */
 const SB_URL='https://lddqejyjwxfnlemvmpiz.supabase.co',SB_KEY='sb_publishable_XYBwAjFvELaXWp4e9vfOng_gnpeJKgj';
 const sb=supabase.createClient(SB_URL,SB_KEY);
-const TBL={c:'clientes',p:'prestamos',g:'pagos'};
-const S={docs:new Map(),ready:false};
+const TBL={c:'clientes',p:'prestamos',g:'pagos',v:'comprobantes'};
+const S={docs:new Map(),ready:false,pend:new Map(),uid:null};
 function note(t){const n=$('#note');n.textContent=t;n.style.display=t?'block':'none'}
 async function load(){
-  const r=await Promise.all(['c','p','g'].map(t=>sb.from(TBL[t]).select('*').then(x=>({t,...x}))));
-  const bad=r.find(x=>x.error);if(bad){note('No se pudieron leer los datos: '+bad.error.message);return}
+  const r=await Promise.all(['c','p','g','v'].map(t=>sb.from(TBL[t]).select('*').then(x=>({t,...x}))));
+  r.forEach(x=>{if(x.t==='v'&&x.error){x.error=null;x.data=[]}});const bad=r.find(x=>x.error);if(bad){note('No se pudieron leer los datos: '+bad.error.message);return}
   const m=new Map();r.forEach(x=>x.data.forEach(row=>m.set(row.id,{...row,t:x.t})));
   S.docs=m;S.ready=true;note('');render();
 }
 function row(id,obj){const r={...obj,id};delete r.t;return r}
-async function put(id,obj){
+function put(id,obj){const pr=_put(id,obj);S.pend.set(id,pr);pr.finally(()=>{if(S.pend.get(id)===pr)S.pend.delete(id)});return pr}
+async function _put(id,obj){
   S.docs.set(id,obj);render();
   const {data,error}=await sb.from(TBL[obj.t]).upsert(row(id,obj)).select().single();
   if(error){note('Error al guardar: '+error.message);return}
@@ -214,7 +216,7 @@ async function del(id){
 }
 let started=false;
 async function start(){
-  if(started)return;started=true;$('#login').hidden=true;$('#app').hidden=false;
+  if(started)return;started=true;try{S.uid=(await sb.auth.getUser()).data.user.id}catch(e){}$('#login').hidden=true;$('#app').hidden=false;
   await load();setInterval(()=>{if(!document.hidden&&!$('#ov').classList.contains('on'))load()},60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 }
@@ -287,7 +289,7 @@ function render(){
   if(V.tab==='pre')rPre(loans);
   if(V.tab==='bal')rBal(loans);
 }
-function rRes(loans){
+function rRes(loans){rComp();
   const act=loans.filter(l=>l.c.estado!=='done'),hoy=todayS();
   const capital=act.reduce((s,l)=>s+(+l.monto||0),0),porc=act.reduce((s,l)=>s+l.c.saldo,0),atr=act.reduce((s,l)=>s+l.c.atraso,0);
   const hoyCob=of('g').filter(g=>g.fecha===hoy).reduce((s,g)=>s+(+g.monto||0),0);
@@ -426,7 +428,7 @@ function rPreDet(l){
   <div class="cal">${c.cells.map(x=>{const d=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.partial?'Falta '+nf.format(x.falta):x.st==='miss'?'No pagó':x.st==='today'?'Hoy':'';
     return`<button class="cell st-${x.st}${x.partial?' part':''}" data-act="mark" data-id="${esc(l.id)}" data-k="${x.k}" title="Cuota ${x.k+1}: ${fdate(x.f)}${x.when?' · pagada el '+fdate(x.when):''}"><span>${d.toLocaleDateString('es',{weekday:'short'})}</span><b>${d.getDate()}</b><span>${d.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i>${cellMet(x)}</button>`}).join('')}</div>
   <h2 style="margin-top:28px">Pagos recibidos (${c.pagos.length})</h2>
-  ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Forma</th><th>Nota</th><th></th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td>${metTag(g)}</td><td class="mut">${esc(g.nota)}</td><td class="r"><button class="sm danger" data-act="delpay" data-id="${esc(g.id)}">Quitar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Todavía no hay pagos registrados.</div>'}`;
+  ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Forma</th><th>Nota</th><th></th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td>${metTag(g)}</td><td class="mut">${esc(g.nota)}</td><td class="r">${fotoBtn(g)} <button class="sm danger" data-act="delpay" data-id="${esc(g.id)}">Quitar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Todavía no hay pagos registrados.</div>'}`;
 }
 
 /* ---------- formularios ---------- */
@@ -488,9 +490,10 @@ function payForm(loanId){
   openDlg(`<h2>Registrar pago</h2><p class="mut" style="margin-top:-6px">${esc(cliName(l.cliente))} · saldo ${money(c.saldo)} · cuota ${money(c.cuota)}${c.atraso>0?` · <span class="red">atrasado ${money(c.atraso)}</span>`:''}</p><form>
   <div class="row"><label>Monto (S/)<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${r2(sug)}"></label><label>Fecha<input name="fecha" type="date" required value="${todayS()}"></label></div>
   ${metSel()}
+  ${fotoInput()}
   <label>Nota<input name="nota" placeholder="Opcional"></label>${acts}</form>`,d=>{
     const m=+d.monto;if(!(m>0))return false;const metodo=MET[d.metodo]?d.metodo:'efectivo';try{localStorage.setItem('pr_met',metodo)}catch(e){}
-    put(uid(),{t:'g',prestamo:loanId,monto:r2(m),fecha:d.fecha,metodo,nota:(d.nota||'').trim(),creado:new Date().toISOString()});
+    const pid=uid();put(pid,{t:'g',prestamo:loanId,monto:r2(m),fecha:d.fecha,metodo,nota:(d.nota||'').trim(),creado:new Date().toISOString()});attachFoto(pid,d.foto);
   });
   const inp=$('#dlg input[name=monto]');inp.select();
 }
@@ -501,6 +504,7 @@ function quickPay(loanId,amt,fecha,k,metodo){
   put(id,{t:'g',prestamo:loanId,monto:amt,fecha,metodo,...(Number.isInteger(k)?{cuota:k}:{}),nota:'',creado:new Date().toISOString()});
   $('#toastT').textContent='Pago de '+money(amt)+' en '+MET[metodo].toLowerCase()+' registrado ('+fdate(fecha)+')';$('#toast').classList.add('on');
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('on'),15000);
+  return id;
 }
 $('#undo').onclick=()=>{if(lastPay){del(lastPay);lastPay=null}$('#toast').classList.remove('on')};
 function cellDlg(loanId,k){
@@ -515,6 +519,7 @@ function cellDlg(loanId,k){
       ${x.partial?`<p style="margin:0"><span class="tag late" style="color:var(--amb);background:color-mix(in srgb,var(--amb) 15%,transparent)">Pago parcial</span> Ya abonó ${money(x.amt-x.falta)}. Falta ${money(x.falta)}.</p>`:''}
       <label>Monto que pagó (S/). Si paga solo una parte, escribe lo que dio<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${amt}"></label>
       ${metSel()}
+      ${fotoInput()}
       <button type="submit" id="cOk" ${bG}>✓ Pagó a tiempo (${fdate(x.f<=hoy?x.f:hoy)})</button>
       <div class="panel" style="margin:0;padding:12px"><label>Fecha en que pagó tarde<input name="fl" type="date" value="${lateDef}"></label>
       <button type="submit" id="cLate" ${bA} style="margin-top:10px;width:100%">Pagó tarde (amarillo)</button></div>
@@ -522,8 +527,8 @@ function cellDlg(loanId,k){
       <p class="mut" style="margin:0">Si no pagó, no marques nada: la cuota se pone roja sola cuando pasa su fecha.</p>
       <div class="acts"><button type="button" data-act="cancel">Cancelar</button></div></form>`,(d,sub)=>{
         const m=+d.monto;if(!(m>0))return false;
-        if(sub&&sub.id==='cLate'){if(!d.fl||d.fl<=x.f){$('#cMsg').textContent='Para que sea "tarde", la fecha debe ser después del '+fdate(x.f)+'.';return false}quickPay(loanId,m,d.fl,k,d.metodo)}
-        else quickPay(loanId,m,x.f<=hoy?x.f:hoy,k,d.metodo);
+        if(sub&&sub.id==='cLate'){if(!d.fl||d.fl<=x.f){$('#cMsg').textContent='Para que sea "tarde", la fecha debe ser después del '+fdate(x.f)+'.';return false}attachFoto(quickPay(loanId,m,d.fl,k,d.metodo),d.foto)}
+        else attachFoto(quickPay(loanId,m,x.f<=hoy?x.f:hoy,k,d.metodo),d.foto);
       });
     $('#cLate').setAttribute('style',bA.slice(7,-1)+';margin-top:10px;width:100%');
   }else{
@@ -598,6 +603,73 @@ async function importar(o){
     const {error}=await sb.from(TBL[t]).insert(row(id,x));if(error){note('Error al importar: '+error.message);return}n++}
   await load();note('Importados '+n+' registros.');
 }
+/* ---------- comprobantes (capturas) ---------- */
+async function shrink(file){
+  if(!file||!file.size)return null;
+  try{const bmp=await createImageBitmap(file);const sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));
+    const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
+    cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+    return await new Promise(r=>cv.toBlob(b=>r(b),'image/jpeg',0.82));
+  }catch(e){return file.type==='image/jpeg'||file.type==='image/png'||file.type==='image/webp'?file:null}
+}
+const urlCache=new Map();
+async function signed(path){if(urlCache.has(path))return urlCache.get(path);const {data,error}=await sb.storage.from('comprobantes').createSignedUrl(path,3600);if(error)return'';urlCache.set(path,data.signedUrl);setTimeout(()=>urlCache.delete(path),3000e3);return data.signedUrl}
+function fillImgs(){document.querySelectorAll('img[data-path]:not([src])').forEach(async im=>{const u=await signed(im.dataset.path);if(u&&/^https:\/\//.test(u))im.src=u})}
+async function attachFoto(pid,file){
+  const blob=await shrink(file);if(!blob)return;
+  note('Subiendo captura…');
+  await (S.pend.get(pid)||Promise.resolve());
+  const g=S.docs.get(pid);if(!g){note('No se encontró el pago para la captura.');return}
+  const l=S.docs.get(g.prestamo),c=l&&S.docs.get(l.cliente);if(!c||!c.token){note('Falta el enlace del cliente.');return}
+  const path=c.token+'/'+uid()+'.jpg';
+  const up=await sb.storage.from('comprobantes').upload(path,blob,{contentType:'image/jpeg',upsert:false});
+  if(up.error){note('No se pudo subir la captura: '+up.error.message);return}
+  await put(uid(),{t:'v',owner:S.uid,cliente:c.id,path,monto:g.monto,nota:'',estado:'registrado',pago:pid,creado:new Date().toISOString()});
+  note('');
+}
+const fotoInput=()=>'<label>Captura del pago (opcional)<input name="foto" type="file" accept="image/*"></label>';
+function fotoBtn(g){const v=of('v').find(v=>v.pago===g.id);return v?`<button class="sm" data-act="vercomp" data-id="${esc(v.id)}">Ver captura</button>`:`<button class="sm" data-act="addfoto" data-id="${esc(g.id)}">+ Captura</button>`}
+function verComp(id){
+  const v=S.docs.get(id);if(!v)return;
+  openDlg(`<h2>Captura de ${esc(cliName(v.cliente))}</h2><p class="mut" style="margin-top:-6px">Enviada el ${new Date(v.creado).toLocaleString('es',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}${v.monto?' · '+money(v.monto):''}${v.nota?' · '+esc(v.nota):''}</p><form><img data-path="${esc(v.path)}" alt="Captura del pago" style="width:100%;border-radius:8px;background:var(--zone);min-height:120px"><div class="acts"><button type="button" class="danger" id="delComp">Borrar captura</button><button type="button" data-act="cancel">Cerrar</button></div></form>`,()=>false);
+  fillImgs();
+  $('#delComp').onclick=async e=>{if(e.target.dataset.ok!=='1'){e.target.dataset.ok='1';e.target.textContent='¿Seguro? Toca otra vez';return}
+    await sb.storage.from('comprobantes').remove([v.path]);del(id);closeDlg()};
+}
+function regComp(id){
+  const v=S.docs.get(id);if(!v)return;
+  const ls=of('p').filter(p=>p.cliente===v.cliente).map(p=>({...p,c:calc(p)})).filter(p=>p.c.estado!=='done');
+  if(!ls.length){note('Este cliente no tiene préstamos activos.');return}
+  const f0=iso(new Date(v.creado));
+  openDlg(`<h2>Registrar pago de ${esc(cliName(v.cliente))}</h2><form>
+    <img data-path="${esc(v.path)}" alt="Captura" style="width:100%;max-height:45vh;object-fit:contain;border-radius:8px;background:var(--zone);min-height:100px">
+    ${ls.length>1?`<label>Préstamo<select name="pre">${ls.map(p=>`<option value="${esc(p.id)}">${money(p.monto)} · ${fdate(p.inicio)}</option>`).join('')}</select></label>`:`<input type="hidden" name="pre" value="${esc(ls[0].id)}">`}
+    <div class="row"><label>Monto (S/)<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${v.monto?r2(+v.monto):r2(ls[0].c.cuota)}"></label><label>Fecha<input name="fecha" type="date" required value="${f0}"></label></div>
+    ${metSel('yape')}${acts}</form>`,d=>{
+      const m=+d.monto;if(!(m>0))return false;const pid=uid();
+      put(pid,{t:'g',prestamo:d.pre,monto:r2(m),fecha:d.fecha,metodo:MET[d.metodo]?d.metodo:'yape',nota:'Con captura',creado:new Date().toISOString()});
+      (S.pend.get(pid)||Promise.resolve()).then(()=>put(id,{...S.docs.get(id),estado:'registrado',pago:pid}));
+    });
+  fillImgs();
+}
+function rComp(){
+  const box=$('#comp');if(!box)return;
+  const vs=of('v').filter(v=>v.estado==='pendiente').sort((a,b)=>a.creado<b.creado?1:-1);
+  if(!vs.length){box.innerHTML='';return}
+  box.innerHTML=`<div class="panel" style="border:2px solid #742384"><h2 style="margin:0 0 10px">Capturas por revisar (${vs.length})</h2>
+  <div style="display:grid;gap:12px">${vs.map(v=>`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img data-path="${esc(v.path)}" alt="" data-act="vercomp" data-id="${esc(v.id)}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;background:var(--line);cursor:pointer">
+  <div style="flex:1 1 160px"><b>${esc(cliName(v.cliente))}</b><div class="mut">${v.monto?money(v.monto)+' · ':''}${new Date(v.creado).toLocaleString('es',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}${v.nota?' · '+esc(v.nota):''}</div></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm pri" data-act="regcomp" data-id="${esc(v.id)}">Registrar pago</button><button class="sm" data-act="vercomp" data-id="${esc(v.id)}">Ver</button><button class="sm" data-act="descomp" data-id="${esc(v.id)}">Descartar</button></div></div>`).join('')}</div></div>`;
+  fillImgs();
+}
+const fotoPick=document.createElement('input');fotoPick.type='file';fotoPick.accept='image/*';fotoPick.hidden=true;document.body.appendChild(fotoPick);
+let fotoFor=null;fotoPick.onchange=()=>{const f=fotoPick.files[0];if(f&&fotoFor)attachFoto(fotoFor,f);fotoPick.value=''};
+$('main').addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const id=t.dataset.id,a=t.dataset.act;
+  if(a==='addfoto'){fotoFor=id;fotoPick.click()}
+  else if(a==='vercomp')verComp(id);
+  else if(a==='regcomp')regComp(id);
+  else if(a==='descomp'){const v=S.docs.get(id);if(v)put(id,{...v,estado:'descartado'})}
+});
 render();init();
 }
 </script>

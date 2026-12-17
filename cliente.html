@@ -43,11 +43,29 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 th{text-align:left;font-size:13px;color:var(--mut);padding:6px 8px;border-bottom:2px solid var(--ink)}
 td{padding:8px;border-bottom:1px solid var(--line)}
 .r{text-align:right}
+label{display:block;font-size:14px;color:var(--mut);font-weight:500}
+input{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;min-height:44px;margin-top:4px}
+button{font:600 16px Inter,sans-serif;min-height:48px;padding:10px 16px;border-radius:8px;border:0;color:#fff;cursor:pointer}
+button:disabled{opacity:.6}
 .empty{padding:28px;text-align:center;color:var(--mut);background:var(--zone);border-radius:10px}
 </style>
 </head>
 <body>
 <header><div class="wrap"><h1 id="nom">Mi préstamo</h1><p id="upd">Cargando…</p></div></header>
+<section class="wrap" id="send" hidden style="padding-top:20px">
+  <div class="card" style="border:2px solid #742384;margin:0">
+    <h2 style="margin:0 0 6px">¿Pagaste por Yape?</h2>
+    <p class="mut" style="margin:0 0 12px">Envía la captura y tu prestamista la registrará.</p>
+    <form id="sendF" style="display:grid;gap:12px">
+      <label>Captura de Yape<input name="foto" type="file" accept="image/*" required></label>
+      <label>Monto que pagaste (S/)<input name="monto" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label>Nota (opcional)<input name="nota" maxlength="200"></label>
+      <button type="submit" id="sendB" style="background:#742384">Enviar captura</button>
+      <p id="sendMsg" class="mut" role="status" style="margin:0"></p>
+    </form>
+    <div id="sent"></div>
+  </div>
+</section>
 <main class="wrap" id="main"><div class="empty">Cargando tu información…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
@@ -133,8 +151,36 @@ async function load(){
   const {data,error}=await sb.rpc('portal',{k});
   if(error){$('#upd').textContent='No se pudo actualizar. Reintentando…';return}
   if(!data){$('#main').innerHTML='<div class="empty">Este enlace no es válido. Pide uno nuevo a quien te hizo el préstamo.</div>';$('#upd').textContent='';return}
-  last=new Date();render(data);tick();
+  last=new Date();render(data);tick();$('#send').hidden=false;loadSent();
 }
+async function loadSent(){
+  const {data}=await sb.rpc('mis_comprobantes',{k});
+  const vs=Array.isArray(data)?data:[];
+  const E={pendiente:'Por revisar',registrado:'Registrado ✓',descartado:'No aceptado'};
+  $('#sent').innerHTML=vs.length?`<h2 style="font-size:17px;margin:18px 0 6px">Tus capturas enviadas</h2><table><tbody>${vs.map(v=>`<tr><td>${esc(new Date(v.creado).toLocaleString('es',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))}</td><td class="r">${v.monto?money(v.monto):''}</td><td class="r">${esc(E[v.estado]||'')}</td></tr>`).join('')}</tbody></table>`:'';
+}
+async function shrink(file){
+  try{const bmp=await createImageBitmap(file);const sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));
+    const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
+    cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+    return await new Promise(r=>cv.toBlob(b=>r(b),'image/jpeg',0.82));
+  }catch(e){return /^image\/(jpeg|png|webp)$/.test(file.type)?file:null}
+}
+$('#sendF').addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target,msg=$('#sendMsg'),b=$('#sendB');
+  const file=f.foto.files[0];if(!file){msg.textContent='Elige la captura.';return}
+  b.disabled=true;msg.textContent='Enviando…';
+  try{
+    const blob=await shrink(file);if(!blob)throw new Error('La imagen no es válida.');
+    const path=k+'/'+crypto.randomUUID()+'.jpg';
+    const up=await sb.storage.from('comprobantes').upload(path,blob,{contentType:'image/jpeg',upsert:false});
+    if(up.error)throw up.error;
+    const r=await sb.rpc('enviar_comprobante',{k,p:path,m:+f.monto.value||0,n:f.nota.value.trim()});
+    if(r.error)throw r.error;
+    f.reset();msg.textContent='¡Listo! Tu captura fue enviada.';loadSent();
+  }catch(err){msg.textContent='No se pudo enviar: '+(err&&err.message||err)}
+  b.disabled=false;
+});
 function tick(){if(last)$('#upd').textContent='Actualizado a las '+last.toLocaleTimeString('es',{hour:'numeric',minute:'2-digit'})+' · se actualiza solo · solo lectura'}
 if(!k||k.length<24){$('#main').innerHTML='<div class="empty">Falta el código en el enlace. Ábrelo tal como te lo enviaron.</div>';$('#upd').textContent=''}
 else if(!window.supabase){$('#main').innerHTML='<div class="empty">No se pudo cargar. Revisa tu conexión y vuelve a abrir el enlace.</div>'}

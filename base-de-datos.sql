@@ -93,3 +93,73 @@ $$;
 
 revoke all on function public.portal(text) from public;
 grant execute on function public.portal(text) to anon, authenticated;
+
+-- ===== Comprobantes (capturas de Yape que envía el cliente) =====
+create table if not exists public.comprobantes (
+  id uuid primary key default gen_random_uuid(),
+  owner uuid not null references auth.users on delete cascade,
+  cliente uuid not null references public.clientes on delete cascade,
+  path text not null,
+  monto numeric,
+  nota text default '',
+  estado text not null default 'pendiente' check (estado in ('pendiente','registrado','descartado')),
+  pago uuid references public.pagos on delete set null,
+  creado timestamptz not null default now()
+);
+alter table public.comprobantes enable row level security;
+drop policy if exists dueno on public.comprobantes;
+create policy dueno on public.comprobantes for all to authenticated
+  using (owner = auth.uid()) with check (owner = auth.uid());
+grant select, insert, update, delete on public.comprobantes to authenticated;
+
+-- Carpeta privada para las capturas (máx. 5 MB, solo imágenes)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('comprobantes', 'comprobantes', false, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;
+
+create or replace function public.token_valido(t text)
+returns boolean language sql stable security definer set search_path = public
+as $$ select t is not null and length(t) >= 24 and exists (select 1 from public.clientes where token = t) $$;
+revoke all on function public.token_valido(text) from public;
+grant execute on function public.token_valido(text) to anon, authenticated;
+
+-- El cliente solo puede SUBIR a su propia carpeta (su código); no puede ver ni listar nada.
+drop policy if exists "cliente sube comprobante" on storage.objects;
+create policy "cliente sube comprobante" on storage.objects for insert to anon, authenticated
+  with check (bucket_id = 'comprobantes' and public.token_valido((storage.foldername(name))[1]));
+-- Tú puedes ver y borrar las capturas de tus clientes.
+drop policy if exists "dueno ve comprobantes" on storage.objects;
+create policy "dueno ve comprobantes" on storage.objects for select to authenticated
+  using (bucket_id = 'comprobantes' and exists (select 1 from public.clientes c where c.token = (storage.foldername(name))[1] and c.owner = auth.uid()));
+drop policy if exists "dueno borra comprobantes" on storage.objects;
+create policy "dueno borra comprobantes" on storage.objects for delete to authenticated
+  using (bucket_id = 'comprobantes' and exists (select 1 from public.clientes c where c.token = (storage.foldername(name))[1] and c.owner = auth.uid()));
+
+create or replace function public.enviar_comprobante(k text, p text, m numeric, n text)
+returns uuid language plpgsql security definer set search_path = public
+as $$
+declare c public.clientes; nid uuid;
+begin
+  select * into c from public.clientes where token = k and length(k) >= 24;
+  if not found then raise exception 'Enlace no válido'; end if;
+  if split_part(p, '/', 1) <> k then raise exception 'Archivo no válido'; end if;
+  if (select count(*) from public.comprobantes where cliente = c.id and creado > now() - interval '1 day') >= 20 then
+    raise exception 'Demasiados envíos hoy';
+  end if;
+  insert into public.comprobantes (owner, cliente, path, monto, nota)
+  values (c.owner, c.id, p, nullif(m, 0), left(coalesce(n, ''), 200)) returning id into nid;
+  return nid;
+end;
+$$;
+revoke all on function public.enviar_comprobante(text, text, numeric, text) from public;
+grant execute on function public.enviar_comprobante(text, text, numeric, text) to anon, authenticated;
+
+create or replace function public.mis_comprobantes(k text)
+returns json language sql stable security definer set search_path = public
+as $$
+  select coalesce(json_agg(json_build_object('creado', v.creado, 'monto', v.monto, 'estado', v.estado) order by v.creado desc), '[]'::json)
+  from (select v.* from public.comprobantes v join public.clientes c on c.id = v.cliente
+        where c.token = k and length(k) >= 24 order by v.creado desc limit 20) v
+$$;
+revoke all on function public.mis_comprobantes(text) from public;
+grant execute on function public.mis_comprobantes(text) to anon, authenticated;
