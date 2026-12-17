@@ -58,6 +58,10 @@ create policy dueno on public.prestamos for all to authenticated
 create policy dueno on public.pagos for all to authenticated
   using (owner = auth.uid()) with check (owner = auth.uid());
 
+-- Permisos de acceso para tu usuario (las reglas de arriba siguen limitando a tus propios datos).
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.clientes, public.prestamos, public.pagos to authenticated;
+
 -- Vista del cliente: con su enlace secreto ve SOLO sus préstamos y pagos, sin poder cambiar nada.
 create or replace function public.portal(k text)
 returns json
