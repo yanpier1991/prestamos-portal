@@ -107,10 +107,11 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
 <header>
   <div class="wrap">
     <div class="top">
-      <div><h1>Control de préstamos</h1><p id="today"></p></div>
+      <div><h1 id="appName">Control de préstamos</h1><p id="today"></p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="bCfg" aria-label="Configuración" title="Configuración" style="background:transparent;color:#fff;border-color:#fff;padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <button id="bell" aria-label="Capturas de Yape nuevas" title="Capturas de Yape nuevas" style="background:transparent;color:#fff;border-color:#fff;position:relative;padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bellN"></span></button>
-        <button class="pri" id="bNewCli" style="background:#fff;color:#1240e0;border-color:#fff">+ Cliente</button>
+        <button class="pri" id="bNewCli" style="background:#fff;color:var(--blue);border-color:#fff">+ Cliente</button>
         <button id="bNewLoan" style="background:transparent;color:#fff;border-color:#fff">+ Préstamo</button>
       </div>
     </div>
@@ -159,7 +160,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
     <div class="kpis" id="mesK"></div>
     <div id="mesD"></div>
   </section>
-  <p class="mut" style="margin-top:32px">Montos en soles (S/). Cálculo: interés simple fijo sobre el monto (total a pagar = monto + monto × interés %), repartido en cuotas iguales. La primera cuota vence un periodo después de la fecha de entrega. Las cuotas salen del plazo en días: diario = una cuota por día de cobro, semanal = cada 7 días, quincenal = cada 15 días, mensual = cada 30 días.</p>
+  <p class="mut" style="margin-top:32px">Cálculo: interés simple fijo sobre el monto (total a pagar = monto + monto × interés %), repartido en cuotas iguales. La primera cuota vence un periodo después de la fecha de entrega. Las cuotas salen del plazo en días: diario = una cuota por día de cobro, semanal = cada 7 días, quincenal = cada 15 días, mensual = cada 30 días.</p>
   <p style="display:flex;gap:8px;flex-wrap:wrap"><button id="bImport">Importar datos de la versión anterior</button><button id="logout">Cerrar sesión</button></p>
 </main>
 </div>
@@ -171,7 +172,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=new Intl.NumberFormat('es',{minimumFractionDigits:2,maximumFractionDigits:2});
-const MON='S/ ';const money=n=>MON+nf.format(Math.round((+n||0)*100)/100);
+let MON='S/ ';const money=n=>MON+nf.format(Math.round((+n||0)*100)/100);
 const r2=n=>Math.round(n*100)/100;
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -203,11 +204,13 @@ async function load(){
   const r=await Promise.all(['c','p','g','v'].map(t=>sb.from(TBL[t]).select('*').then(x=>({t,...x}))));
   r.forEach(x=>{if(x.t==='v'&&x.error){x.error=null;x.data=[]}});const bad=r.find(x=>x.error);if(bad){note('No se pudieron leer los datos: '+bad.error.message);return}
   const m=new Map();r.forEach(x=>x.data.forEach(row=>m.set(row.id,{...row,t:x.t})));
+  try{const cf=await sb.from('config').select('data').maybeSingle();if(cf.data&&cf.data.data)m.set('config',{t:'cfg',data:cf.data.data})}catch(e){}
   S.docs=m;S.ready=true;note('');render();bellUpdate();
 }
 function row(id,obj){const r={...obj,id};delete r.t;return r}
 function put(id,obj){const pr=_put(id,obj);S.pend.set(id,pr);pr.finally(()=>{if(S.pend.get(id)===pr)S.pend.delete(id)});return pr}
 async function _put(id,obj){
+  if(obj.t==='cfg'){S.docs.set(id,obj);render();const {error}=await sb.from('config').upsert({owner:S.uid,data:obj.data},{onConflict:'owner'});if(error)note('Error al guardar la configuración: '+error.message);return}
   S.docs.set(id,obj);render();bellUpdate();
   const {data,error}=await sb.from(TBL[obj.t]).upsert(row(id,obj)).select().single();
   if(error){note('Error al guardar: '+error.message);return}
@@ -285,6 +288,7 @@ const tag=e=>e==='done'?'<span class="tag done">Pagado</span>':e==='late'?'<span
 /* ---------- vista ---------- */
 const V={tab:'res',cli:null,pre:null};
 function render(){
+  applyCfg();
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===V.tab));
   ['res','cli','pre','bal'].forEach(t=>$('#v-'+t).hidden=t!==V.tab);
   if(!S.ready)return;
@@ -436,6 +440,38 @@ function rPreDet(l){
   ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Forma</th><th>Nota</th><th></th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td>${metTag(g)}</td><td class="mut">${esc(g.nota)}</td><td class="r">${fotoBtn(g)} <button class="sm danger" data-act="delpay" data-id="${esc(g.id)}">Quitar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Todavía no hay pagos registrados.</div>'}`;
 }
 
+/* ---------- configuración ---------- */
+const CFG_DEF={nombre:'Control de préstamos',moneda:'S/',color:'#1240e0',tasa:20,dias:30,frec:'d',domingos:false,tasas:'10, 15, 20, 25, 30, 40',plazos:'15, 20, 24, 30, 45, 60, 90',yape:'',titular:'',tel:''};
+const cfg=()=>({...CFG_DEF,...((S.docs.get('config')||{}).data||{})});
+const nums=s=>String(s||'').split(/[,;\s]+/).map(Number).filter(n=>n>0&&n<100000).slice(0,10);
+function applyCfg(){
+  const c=cfg();MON=(String(c.moneda||'S/').trim().slice(0,5)||'S/')+' ';
+  $('#appName').textContent=c.nombre||CFG_DEF.nombre;document.title=c.nombre||CFG_DEF.nombre;
+  if(/^#[0-9a-f]{6}$/i.test(c.color||''))document.documentElement.style.setProperty('--blue',c.color);
+}
+let extraCfg=()=>'<h3 style="margin-top:6px">Seguridad</h3><label>Nueva contraseña (déjalo vacío para no cambiarla)<input name="pw" type="password" minlength="6" autocomplete="new-password"></label>',extraSave=async d=>{if(d.pw){const r=await sb.auth.updateUser({password:d.pw});note(r.error?'No se pudo cambiar la contraseña: '+r.error.message:'Contraseña cambiada.')}};
+function cfgForm(){
+  const c=cfg();
+  openDlg(`<h2>Configuración</h2><form>
+  <label>Nombre del sistema<input name="nombre" maxlength="40" required value="${esc(c.nombre)}"></label>
+  <div class="row"><label>Moneda<input name="moneda" maxlength="5" required value="${esc(c.moneda)}"></label><label>Color principal<input name="color" type="color" value="${esc(c.color)}" style="padding:4px"></label></div>
+  <h3 style="margin-top:6px">Préstamos nuevos</h3>
+  <div class="row"><label>Interés por defecto (%)<input name="tasa" type="number" min="0" step="0.01" value="${esc(c.tasa)}"></label><label>Plazo por defecto (días)<input name="dias" type="number" min="1" step="1" value="${esc(c.dias)}"></label></div>
+  <label>Frecuencia por defecto<select name="frec">${Object.entries(FREQ).map(([k,v])=>`<option value="${k}"${k===c.frec?' selected':''}>${v}</option>`).join('')}</select></label>
+  <label class="chk"><input type="checkbox" name="domingos"${c.domingos?' checked':''}> Cobrar domingos por defecto</label>
+  <label>Botones rápidos de interés (%)<input name="tasas" value="${esc(c.tasas)}"></label>
+  <label>Botones rápidos de plazo (días)<input name="plazos" value="${esc(c.plazos)}"></label>
+  <h3 style="margin-top:6px">Datos que ven tus clientes</h3>
+  <div class="row"><label>Tu número de Yape<input name="yape" type="tel" maxlength="15" value="${esc(c.yape)}"></label><label>Nombre del titular<input name="titular" maxlength="40" value="${esc(c.titular)}"></label></div>
+  <label>Teléfono o WhatsApp de contacto<input name="tel" type="tel" maxlength="15" value="${esc(c.tel)}"></label>
+  ${extraCfg()}${acts}</form>`,d=>{
+    const data={nombre:d.nombre.trim()||CFG_DEF.nombre,moneda:d.moneda.trim()||'S/',color:d.color,tasa:+d.tasa||0,dias:Math.max(1,parseInt(d.dias)||30),frec:FREQ[d.frec]?d.frec:'d',domingos:!!d.domingos,
+      tasas:nums(d.tasas).join(', ')||CFG_DEF.tasas,plazos:nums(d.plazos).join(', ')||CFG_DEF.plazos,yape:d.yape.trim(),titular:d.titular.trim(),tel:d.tel.trim()};
+    put('config',{t:'cfg',data});extraSave(d);
+  });
+}
+$('#bCfg').onclick=()=>cfgForm();
+
 /* ---------- formularios ---------- */
 let confirmKey=null;
 function openDlg(html,onSubmit){
@@ -464,12 +500,12 @@ function cliForm(id){
 function loanForm(id,cliId){
   const cs=of('c').sort((a,b)=>a.nombre.localeCompare(b.nombre));
   if(!cs.length){cliForm();return}
-  const p0=id?S.docs.get(id):{cliente:cliId||'',monto:'',tasa:20,dias:30,frec:'d',inicio:todayS(),domingos:false};const p={...p0,dias:plazoDias(p0)};
+  const C0=cfg();const p0=id?S.docs.get(id):{cliente:cliId||'',monto:'',tasa:C0.tasa,dias:C0.dias,frec:C0.frec,inicio:todayS(),domingos:!!C0.domingos};const p={...p0,dias:plazoDias(p0)};
   const f=openDlg(`<h2>${id?'Editar préstamo':'Nuevo préstamo'}</h2><form>
   <label>Cliente<select name="cliente" required><option value="">Elige un cliente…</option>${cs.map(c=>`<option value="${esc(c.id)}"${c.id===p.cliente?' selected':''}>${esc(c.nombre)}</option>`).join('')}</select></label>
-  <label>Monto del préstamo (S/)<input name="monto" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(p.monto)}"></label>
-  <div><label>Interés que se cobrará (%)<input name="tasa" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(p.tasa)}"></label><div class="chips" data-for="tasa">${[10,15,20,25,30,40].map(v=>`<button type="button" class="sm" data-v="${v}">${v}%</button>`).join('')}</div></div>
-  <div><label>Plazo (días)<input name="dias" type="number" min="1" step="1" required value="${esc(p.dias)}"></label><div class="chips" data-for="dias">${[15,20,24,30,45,60,90].map(v=>`<button type="button" class="sm" data-v="${v}">${v} días</button>`).join('')}</div></div>
+  <label>Monto del préstamo (${esc(MON.trim())})<input name="monto" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(p.monto)}"></label>
+  <div><label>Interés que se cobrará (%)<input name="tasa" type="number" inputmode="decimal" min="0" step="0.01" required value="${esc(p.tasa)}"></label><div class="chips" data-for="tasa">${nums(cfg().tasas).map(v=>`<button type="button" class="sm" data-v="${v}">${v}%</button>`).join('')}</div></div>
+  <div><label>Plazo (días)<input name="dias" type="number" min="1" step="1" required value="${esc(p.dias)}"></label><div class="chips" data-for="dias">${nums(cfg().plazos).map(v=>`<button type="button" class="sm" data-v="${v}">${v} días</button>`).join('')}</div></div>
   <label>Frecuencia de pago<select name="frec">${Object.entries(FREQ).map(([k,v])=>`<option value="${k}"${k===p.frec?' selected':''}>${v}</option>`).join('')}</select></label>
   <label>Fecha de entrega<input name="inicio" type="date" required value="${esc(p.inicio)}"></label>
   <label class="chk" id="domRow"><input type="checkbox" name="domingos"${p.domingos?' checked':''}> Cobrar también los domingos</label>
@@ -480,20 +516,20 @@ function loanForm(id,cliId){
     V.tab='pre';V.pre=nid;render();
   });
   const upd=()=>{
-    const d=Object.fromEntries(new FormData(f));d.domingos=f.domingos.checked;
+    const d=Object.fromEntries(new FormData(f));d.domingos=f.elements.domingos.checked;
     $('#domRow').style.display=d.frec==='d'?'flex':'none';
     const dias=Math.max(1,parseInt(d.dias)||1),m=+d.monto||0,n=nCuotas({dias,frec:d.frec}),tot=r2(m*(1+(+d.tasa||0)/100));
     const fs=d.inicio?fechas({...d,dias}):[];
     f.querySelectorAll('.chips button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===+(b.parentNode.dataset.for==='tasa'?d.tasa:d.dias))));
     $('#prev').innerHTML=m?`${money(m)} al ${+d.tasa||0}% por ${dias} días. Total a pagar <b>${money(tot)}</b> en ${n} cuotas de <b>${money(tot/n)}</b> (${FREQ[d.frec].toLowerCase()}). Ganancia: ${money(tot-m)}.${fs.length?` Primera cuota: ${fdate(fs[0])}, última: ${fdate(fs[fs.length-1])}.`:''}`:'Escribe el monto para ver el plan de pagos.';
   };
-  f.addEventListener('input',upd);f.addEventListener('click',e=>{const b=e.target.closest('.chips button');if(!b)return;f[b.parentNode.dataset.for].value=b.dataset.v;upd()});upd();
+  f.addEventListener('input',upd);f.addEventListener('click',e=>{const b=e.target.closest('.chips button');if(!b)return;f.elements[b.parentNode.dataset.for].value=b.dataset.v;upd()});upd();
 }
 function payForm(loanId){
   const l=S.docs.get(loanId);if(!l)return;const c=calc({id:loanId,...l});
   const sug=c.atraso>0?Math.min(c.saldo,c.atraso):Math.min(c.saldo,c.cuota);
   openDlg(`<h2>Registrar pago</h2><p class="mut" style="margin-top:-6px">${esc(cliName(l.cliente))} · saldo ${money(c.saldo)} · cuota ${money(c.cuota)}${c.atraso>0?` · <span class="red">atrasado ${money(c.atraso)}</span>`:''}</p><form>
-  <div class="row"><label>Monto (S/)<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${r2(sug)}"></label><label>Fecha<input name="fecha" type="date" required value="${todayS()}"></label></div>
+  <div class="row"><label>Monto (${esc(MON.trim())})<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${r2(sug)}"></label><label>Fecha<input name="fecha" type="date" required value="${todayS()}"></label></div>
   ${metSel()}
   ${fotoInput()}
   <label>Nota<input name="nota" placeholder="Opcional"></label>${acts}</form>`,d=>{
@@ -522,7 +558,7 @@ function cellDlg(loanId,k){
     const amt=x.falta;
     openDlg(head+`<form>
       ${x.partial?`<p style="margin:0"><span class="tag late" style="color:var(--amb);background:color-mix(in srgb,var(--amb) 15%,transparent)">Pago parcial</span> Ya abonó ${money(x.amt-x.falta)}. Falta ${money(x.falta)}.</p>`:''}
-      <label>Monto que pagó (S/). Si paga solo una parte, escribe lo que dio<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${amt}"></label>
+      <label>Monto que pagó (${esc(MON.trim())}). Si paga solo una parte, escribe lo que dio<input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${amt}"></label>
       ${metSel()}
       ${fotoInput()}
       <button type="submit" id="cOk" ${bG}>✓ Pagó a tiempo (${fdate(x.f<=hoy?x.f:hoy)})</button>

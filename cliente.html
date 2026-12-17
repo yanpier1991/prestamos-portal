@@ -51,11 +51,11 @@ button:disabled{opacity:.6}
 </style>
 </head>
 <body>
-<header><div class="wrap"><h1 id="nom">Mi préstamo</h1><p id="upd">Cargando…</p></div></header>
+<header><div class="wrap"><p id="sys" style="margin:0 0 4px;font-weight:600"></p><h1 id="nom">Mi préstamo</h1><p id="upd">Cargando…</p></div></header>
 <section class="wrap" id="send" hidden style="padding-top:20px">
   <div class="card" style="border:2px solid #742384;margin:0">
     <h2 style="margin:0 0 6px">¿Pagaste por Yape?</h2>
-    <p class="mut" style="margin:0 0 12px">Envía la captura y tu prestamista la registrará.</p>
+    <p class="mut" style="margin:0 0 12px"><span id="yapeInfo"></span>Envía la captura y tu prestamista la registrará.</p>
     <form id="sendF" style="display:grid;gap:12px">
       <label>Captura de Yape<input name="foto" type="file" accept="image/*" required></label>
       <label>Monto que pagaste (S/)<input name="monto" type="number" inputmode="decimal" min="0" step="0.01"></label>
@@ -67,13 +67,14 @@ button:disabled{opacity:.6}
   </div>
 </section>
 <main class="wrap" id="main"><div class="empty">Cargando tu información…</div></main>
+<p class="wrap mut" id="contacto" style="padding-bottom:32px"></p>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf=new Intl.NumberFormat('es',{minimumFractionDigits:2,maximumFractionDigits:2});
-const MON='S/ ';const money=n=>MON+nf.format(Math.round((+n||0)*100)/100);
+let MON='S/ ';const money=n=>MON+nf.format(Math.round((+n||0)*100)/100);
 const r2=n=>Math.round(n*100)/100;
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -125,7 +126,17 @@ function calc(p){
 const SB_URL='https://lddqejyjwxfnlemvmpiz.supabase.co',SB_KEY='sb_publishable_XYBwAjFvELaXWp4e9vfOng_gnpeJKgj';
 const k=new URLSearchParams(location.search).get('k')||'';
 let sb=null,last=null;
+function applyCfg(c){
+  c=c||{};MON=(String(c.moneda||'S/').trim().slice(0,5)||'S/')+' ';
+  if(c.nombre){document.title=c.nombre;$('#sys').textContent=c.nombre}
+  if(/^#[0-9a-f]{6}$/i.test(c.color||''))document.documentElement.style.setProperty('--blue',c.color);
+  const y=$('#yapeInfo');y.textContent='';
+  if(c.yape){y.append('Yapea al ');const b=document.createElement('b');b.textContent=c.yape;y.append(b);if(c.titular)y.append(' ('+c.titular+')');y.append('. ')}
+  const k2=$('#contacto');k2.textContent='';
+  if(c.tel){const d=String(c.tel).replace(/\D/g,''),n=d.length===9&&d[0]==='9'?'51'+d:d;k2.append('¿Dudas? Escríbenos al '+c.tel+' · ');const a=document.createElement('a');a.href='https://wa.me/'+n;a.target='_blank';a.rel='noopener';a.textContent='Abrir WhatsApp';k2.append(a)}
+}
 function render(d){
+  applyCfg(d.cfg);
   $('#nom').textContent='Hola, '+d.nombre;
   if(!d.prestamos.length){$('#main').innerHTML='<div class="empty">No tienes préstamos registrados.</div>';return}
   $('#main').innerHTML=d.prestamos.map(p=>{const c=calc(p),pct=Math.min(100,c.total?c.pagado/c.total*100:0);
@@ -201,9 +212,9 @@ async function leerYape(file){
   const res=await ocrMonto(w,cv);
   ocrCache.set(file,res);return res;
 }
-$('#sendF').foto.addEventListener('change',async e=>{
+$('#sendF').elements.foto.addEventListener('change',async e=>{
   const file=e.target.files[0],msg=$('#sendMsg');if(!file)return;msg.textContent='Leyendo el monto de la captura…';
-  try{const r=await leerYape(file);if(r.monto){$('#sendF').monto.value=r.monto;msg.textContent='Leído de la captura: '+money(r.monto)+(r.op?' · Op. '+r.op:'')+'. Revisa que esté bien.'}else msg.textContent='No pude leer el monto. Escríbelo tú.'}
+  try{const r=await leerYape(file);if(r.monto){$('#sendF').elements.monto.value=r.monto;msg.textContent='Leído de la captura: '+money(r.monto)+(r.op?' · Op. '+r.op:'')+'. Revisa que esté bien.'}else msg.textContent='No pude leer el monto. Escríbelo tú.'}
   catch(err){msg.textContent='No pude leer la captura. Escribe el monto.'}
 });
 async function loadSent(){
@@ -221,7 +232,7 @@ async function shrink(file){
 }
 $('#sendF').addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target,msg=$('#sendMsg'),b=$('#sendB');
-  const file=f.foto.files[0];if(!file){msg.textContent='Elige la captura.';return}
+  const file=f.elements.foto.files[0];if(!file){msg.textContent='Elige la captura.';return}
   b.disabled=true;msg.textContent='Enviando…';
   try{
     const blob=await shrink(file);if(!blob)throw new Error('La imagen no es válida.');
@@ -229,7 +240,7 @@ $('#sendF').addEventListener('submit',async e=>{
     const up=await sb.storage.from('comprobantes').upload(path,blob,{contentType:'image/jpeg',upsert:false});
     if(up.error)throw up.error;
     const op=(ocrCache.get(file)||{}).op||null;
-    const r=await sb.rpc('enviar_comprobante',{k,p:path,m:+f.monto.value||0,n:f.nota.value.trim(),o:op});
+    const r=await sb.rpc('enviar_comprobante',{k,p:path,m:+f.elements.monto.value||0,n:f.elements.nota.value.trim(),o:op});
     if(r.error)throw r.error;
     f.reset();msg.textContent='¡Listo! Tu captura fue enviada.';loadSent();
   }catch(err){msg.textContent='No se pudo enviar: '+(err&&err.message||err)}

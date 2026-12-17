@@ -63,6 +63,17 @@ create policy dueno on public.pagos for all to authenticated
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.clientes, public.prestamos, public.pagos to authenticated;
 
+-- ===== Configuración del sistema =====
+create table if not exists public.config (
+  owner uuid primary key default auth.uid() references auth.users on delete cascade,
+  data jsonb not null default '{}'::jsonb
+);
+alter table public.config enable row level security;
+drop policy if exists dueno on public.config;
+create policy dueno on public.config for all to authenticated
+  using (owner = auth.uid()) with check (owner = auth.uid());
+grant select, insert, update, delete on public.config to authenticated;
+
 -- Vista del cliente: con su enlace secreto ve SOLO sus préstamos y pagos, sin poder cambiar nada.
 create or replace function public.portal(k text)
 returns json
@@ -78,6 +89,9 @@ begin
   if not found then return null; end if;
   return json_build_object(
     'nombre', c.nombre,
+    'cfg', (select json_build_object('nombre', f.data->>'nombre', 'moneda', f.data->>'moneda', 'color', f.data->>'color',
+                                     'yape', f.data->>'yape', 'titular', f.data->>'titular', 'tel', f.data->>'tel')
+            from public.config f where f.owner = c.owner),
     'prestamos', coalesce((
       select json_agg(json_build_object(
         'id', p.id, 'monto', p.monto, 'tasa', p.tasa, 'dias', p.dias, 'cuotas', p.cuotas,
