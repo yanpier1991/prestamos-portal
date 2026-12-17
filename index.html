@@ -72,6 +72,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
 .cell{min-height:78px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;font-weight:500;font-size:13px}
 .cell b{font:600 20px "Space Grotesk",sans-serif}.cell span{font-size:13px;color:var(--mut)}.cell i{font-style:normal;font-size:13px;font-weight:600;min-height:1.15em}
 .cell:disabled{cursor:default}
+.cell em{display:block;font-style:normal;font-size:13px;font-weight:600;color:var(--ink)}.cell em.yape{color:#9b3db0}.cell em.plin{color:#0094a8}
 .st-ok{background:color-mix(in srgb,var(--ok) 16%,var(--bg));color:var(--ok);border-color:transparent}
 .st-late{background:color-mix(in srgb,var(--amb) 18%,var(--bg));color:var(--amb);border-color:transparent}
 .st-miss{background:color-mix(in srgb,var(--red) 14%,var(--bg));color:var(--red);border-color:var(--red)}
@@ -179,6 +180,8 @@ const MET={efectivo:'Efectivo',yape:'Yape',plin:'Plin',transf:'Transferencia'};
 const metOf=g=>MET[g&&g.metodo]?g.metodo:'efectivo';
 const lastMet=()=>{try{return MET[localStorage.getItem('pr_met')]?localStorage.getItem('pr_met'):'efectivo'}catch(e){return'efectivo'}};
 const metSel=(def=lastMet())=>`<div><span class="mut" style="font-weight:500">Forma de pago</span><div class="mets" role="radiogroup">${Object.entries(MET).map(([k,v])=>`<label class="mopt ${k}"><input type="radio" name="metodo" value="${k}"${k===def?' checked':''}>${v}</label>`).join('')}</div></div>`;
+const MCORTO={efectivo:'Efec.',yape:'Yape',plin:'Plin',transf:'Transf.'};
+const cellMet=x=>Object.entries(x.parts||{}).filter(([,v])=>v>0.005).map(([m,v])=>`<em class="${MET[m]?m:'efectivo'}">${MCORTO[m]||'Efec.'} ${Number.isInteger(v)?v:nf.format(v)}</em>`).join('');
 const metTag=g=>`<span class="mtag ${metOf(g)}">${MET[metOf(g)]}</span>`;
 const porMet=ps=>{const t={};ps.forEach(g=>{const k=metOf(g);t[k]=r2((t[k]||0)+(+g.monto||0))});return Object.keys(MET).filter(k=>t[k]).map(k=>MET[k]+' '+money(t[k])).join(' · ')};
 const nCuotas=p=>p.dias?Math.max(1,Math.ceil((+p.dias)/(PER[p.frec]||1))):Math.max(1,+p.cuotas||1);
@@ -256,15 +259,16 @@ function calc(p){
   const byD=(a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:((a.creado||'')<(b.creado||'')?-1:1);
   const isTag=g=>Number.isInteger(g.cuota)&&g.cuota>=0&&g.cuota<n;
   const pool=pagos.filter(g=>!isTag(g)).sort(byD).map(g=>({g,left:+g.monto||0}));
-  let carry=0;
+  let carry=0,carryG=null;
   const cells=fs.map((f,k)=>{const T=k===n-1?total:r2((k+1)*cuota),amt=r2(T-r2(k*cuota));
     const tg=pagos.filter(g=>isTag(g)&&g.cuota===k).sort(byD);
+    const parts={};const add=(g,v)=>{const m=g.metodo||'efectivo';parts[m]=r2((parts[m]||0)+v)};tg.forEach(g=>add(g,+g.monto||0));if(carry>0.005)add(carryG,carry);
     let fill=tg.reduce((s,g)=>s+(+g.monto||0),0)+carry,when=tg.length?tg[tg.length-1].fecha:null,gid=tg.length?tg[tg.length-1].id:null;carry=0;
-    for(const q of pool){if(fill>=amt-0.005)break;if(q.left<=0.005)continue;const use=Math.min(q.left,amt-fill);q.left-=use;fill+=use;if(!when||q.g.fecha>when)when=q.g.fecha;gid=q.g.id}
-    if(fill>amt+0.005){carry=fill-amt;fill=amt}
+    for(const q of pool){if(fill>=amt-0.005)break;if(q.left<=0.005)continue;const use=Math.min(q.left,amt-fill);q.left-=use;fill+=use;add(q.g,use);if(!when||q.g.fecha>when)when=q.g.fecha;gid=q.g.id}
+    if(fill>amt+0.005){carry=fill-amt;fill=amt;carryG=tg.length?tg[tg.length-1]:{metodo:'efectivo'}}
     const done=fill>=amt-0.005;if(!done)when=null;
     const st=done?(when<=f?'ok':'late'):f<hoy?'miss':f===hoy?'today':'fut';
-    return{f,k,T,amt,when,gid:done?gid:null,st,partial:!done&&fill>0.005,falta:r2(Math.max(0,amt-fill))}});
+    return{f,k,T,amt,when,parts,gid:done?gid:null,st,partial:!done&&fill>0.005,falta:r2(Math.max(0,amt-fill))}});
   const estado=saldo<=0?'done':atraso>0?'late':'ok';
   return{total,n,cuota,pagos,pagado,saldo,atraso,prox,dias,hoyToca,estado,venc,cells,fin:fs[fs.length-1],ganancia:r2(total-(+p.monto||0))};
 }
@@ -420,7 +424,7 @@ function rPreDet(l){
   <p class="mut" style="margin-top:-6px">Toca una cuota para marcarla: verde si pagó a tiempo, amarillo si pagó tarde. Si no pagó, déjala sin marcar: se pone roja sola cuando pasa su fecha. También puedes tocar una cuota ya marcada para cambiarla.</p>
   <p class="mut">${[['ok','pagó a tiempo'],['late','pagó tarde'],['miss','no pagó'],['fut','pendientes']].map(([s,t])=>{const k=c.cells.filter(x=>x.st===s||(s==='fut'&&x.st==='today')).length;return`<span class="dot st-${s}"></span> ${k} ${t}`}).join(' &nbsp; ')}</p>
   <div class="cal">${c.cells.map(x=>{const d=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.partial?'Falta '+nf.format(x.falta):x.st==='miss'?'No pagó':x.st==='today'?'Hoy':'';
-    return`<button class="cell st-${x.st}${x.partial?' part':''}" data-act="mark" data-id="${esc(l.id)}" data-k="${x.k}" title="Cuota ${x.k+1}: ${fdate(x.f)}${x.when?' · pagada el '+fdate(x.when):''}"><span>${d.toLocaleDateString('es',{weekday:'short'})}</span><b>${d.getDate()}</b><span>${d.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i></button>`}).join('')}</div>
+    return`<button class="cell st-${x.st}${x.partial?' part':''}" data-act="mark" data-id="${esc(l.id)}" data-k="${x.k}" title="Cuota ${x.k+1}: ${fdate(x.f)}${x.when?' · pagada el '+fdate(x.when):''}"><span>${d.toLocaleDateString('es',{weekday:'short'})}</span><b>${d.getDate()}</b><span>${d.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i>${cellMet(x)}</button>`}).join('')}</div>
   <h2 style="margin-top:28px">Pagos recibidos (${c.pagos.length})</h2>
   ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Forma</th><th>Nota</th><th></th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td>${metTag(g)}</td><td class="mut">${esc(g.nota)}</td><td class="r"><button class="sm danger" data-act="delpay" data-id="${esc(g.id)}">Quitar</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Todavía no hay pagos registrados.</div>'}`;
 }

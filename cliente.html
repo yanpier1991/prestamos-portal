@@ -35,6 +35,7 @@ main{padding:20px 0 48px}
 .st-ok{background:color-mix(in srgb,var(--ok) 16%,var(--bg));color:var(--ok);border-color:transparent}
 .st-late{background:color-mix(in srgb,var(--amb) 18%,var(--bg));color:var(--amb);border-color:transparent}
 .st-miss{background:color-mix(in srgb,var(--red) 14%,var(--bg));color:var(--red);border-color:var(--red)}
+.cell em{display:block;font-style:normal;font-size:13px;font-weight:600;color:var(--ink)}.cell em.yape{color:#9b3db0}.cell em.plin{color:#0094a8}
 .st-today{border:2px solid var(--blue2);color:var(--blue2)}
 .cell.part{border:2px dashed var(--amb)}.cell.part i{color:var(--amb)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;border:1px solid var(--line)}
@@ -88,15 +89,16 @@ function calc(p){
   const byD=(a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:((a.creado||'')<(b.creado||'')?-1:1);
   const isTag=g=>Number.isInteger(g.cuota)&&g.cuota>=0&&g.cuota<n;
   const pool=pagos.filter(g=>!isTag(g)).sort(byD).map(g=>({g,left:+g.monto||0}));
-  let carry=0;
+  let carry=0,carryG=null;
   const cells=fs.map((f,k)=>{const T=k===n-1?total:r2((k+1)*cuota),amt=r2(T-r2(k*cuota));
     const tg=pagos.filter(g=>isTag(g)&&g.cuota===k).sort(byD);
+    const parts={};const add=(g,v)=>{const m=g.metodo||'efectivo';parts[m]=r2((parts[m]||0)+v)};tg.forEach(g=>add(g,+g.monto||0));if(carry>0.005)add(carryG,carry);
     let fill=tg.reduce((s,g)=>s+(+g.monto||0),0)+carry,when=tg.length?tg[tg.length-1].fecha:null,gid=tg.length?tg[tg.length-1].id:null;carry=0;
-    for(const q of pool){if(fill>=amt-0.005)break;if(q.left<=0.005)continue;const use=Math.min(q.left,amt-fill);q.left-=use;fill+=use;if(!when||q.g.fecha>when)when=q.g.fecha;gid=q.g.id}
-    if(fill>amt+0.005){carry=fill-amt;fill=amt}
+    for(const q of pool){if(fill>=amt-0.005)break;if(q.left<=0.005)continue;const use=Math.min(q.left,amt-fill);q.left-=use;fill+=use;add(q.g,use);if(!when||q.g.fecha>when)when=q.g.fecha;gid=q.g.id}
+    if(fill>amt+0.005){carry=fill-amt;fill=amt;carryG=tg.length?tg[tg.length-1]:{metodo:'efectivo'}}
     const done=fill>=amt-0.005;if(!done)when=null;
     const st=done?(when<=f?'ok':'late'):f<hoy?'miss':f===hoy?'today':'fut';
-    return{f,k,T,amt,when,gid:done?gid:null,st,partial:!done&&fill>0.005,falta:r2(Math.max(0,amt-fill))}});
+    return{f,k,T,amt,when,parts,gid:done?gid:null,st,partial:!done&&fill>0.005,falta:r2(Math.max(0,amt-fill))}});
   const estado=saldo<=0?'done':atraso>0?'late':'ok';
   return{total,n,cuota,pagos,pagado,saldo,atraso,prox,dias,hoyToca,estado,venc,cells,fin:fs[fs.length-1],ganancia:r2(total-(+p.monto||0))};
 }
@@ -121,7 +123,7 @@ function render(d){
     <div class="prog" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <div class="mut">Total a pagar ${money(c.total)}${c.prox?` · próxima cuota: <b>${fdate(c.prox)}</b>`:''}</div>
     <h2>Tus cuotas</h2><p class="mut">${cnt}</p>
-    <div class="cal">${c.cells.map(x=>{const dt=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.partial?'Falta '+nf.format(x.falta):x.st==='miss'?'Debe':x.st==='today'?'Hoy':'';return`<div class="cell st-${x.st}${x.partial?' part':''}" title="Cuota ${x.k+1}${x.when?' · pagada el '+fdate(x.when):''}"><span>${dt.toLocaleDateString('es',{weekday:'short'})}</span><b>${dt.getDate()}</b><span>${dt.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i></div>`}).join('')}</div>
+    <div class="cal">${c.cells.map(x=>{const dt=pd(x.f);const lab=x.st==='ok'?'Pagó':x.st==='late'?'Tarde':x.partial?'Falta '+nf.format(x.falta):x.st==='miss'?'Debe':x.st==='today'?'Hoy':'';return`<div class="cell st-${x.st}${x.partial?' part':''}" title="Cuota ${x.k+1}${x.when?' · pagada el '+fdate(x.when):''}"><span>${dt.toLocaleDateString('es',{weekday:'short'})}</span><b>${dt.getDate()}</b><span>${dt.toLocaleDateString('es',{month:'short'})}</span><i>${lab}</i>${Object.entries(x.parts||{}).filter(([,v])=>v>0.005).map(([m,v])=>`<em class="${esc(m)}">${({efectivo:'Efec.',yape:'Yape',plin:'Plin',transf:'Transf.'})[m]||'Efec.'} ${Number.isInteger(v)?v:nf.format(v)}</em>`).join('')}</div>`}).join('')}</div>
     <h2>Tus pagos (${c.pagos.length})</h2>
     ${c.pagos.length?`<table><thead><tr><th>Fecha</th><th class="r">Monto</th><th>Forma</th></tr></thead><tbody>${c.pagos.map(g=>`<tr><td>${fdate(g.fecha)}</td><td class="r">${money(g.monto)}</td><td class="mut">${({yape:'Yape',plin:'Plin',transf:'Transferencia'})[g.metodo]||'Efectivo'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aún no hay pagos.</div>'}
     </section>`}).join('');
