@@ -1,5 +1,5 @@
 // Service worker: la app abre rápido y funciona sin internet para lo ya cargado.
-const VER = 'prestamos-v1';
+const VER = 'prestamos-v2';
 const SHELL = ['./', './index.html', './cliente.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -26,4 +26,21 @@ self.addEventListener('fetch', e => {
       return hit || net;
     })));
   }
+});
+
+// Avisos push: llegan aunque la app esté cerrada o el celular bloqueado.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Préstamos', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Nuevo aviso', {
+    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', data: { url: d.url || './index.html' }, vibrate: [120, 60, 120],
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './index.html', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
+    for (const w of ws) if (w.url.startsWith(self.registration.scope) && !w.url.includes('cliente.html')) { w.focus(); return; }
+    return self.clients.openWindow(url);
+  }));
 });

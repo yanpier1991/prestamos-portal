@@ -210,5 +210,19 @@ do $$ begin
 exception when duplicate_object then null; when undefined_object then null;
 end $$;
 
+-- ===== Avisos push (celular bloqueado) =====
+create table if not exists public.push_subs (
+  endpoint text primary key,
+  owner uuid not null default auth.uid() references auth.users on delete cascade,
+  subscription jsonb not null,
+  creado timestamptz not null default now()
+);
+alter table public.push_subs enable row level security;
+drop policy if exists dueno on public.push_subs;
+create policy dueno on public.push_subs for all to authenticated
+  using (owner = auth.uid()) with check (owner = auth.uid());
+grant select, insert, update, delete on public.push_subs to authenticated;
+alter table public.comprobantes add column if not exists avisado boolean not null default false;
+
 -- Recargar para que la app vea los cambios al instante
 notify pgrst, 'reload schema';

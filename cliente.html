@@ -250,6 +250,7 @@ $('#sendF').addEventListener('submit',async e=>{
     const op=(ocrCache.get(file)||{}).op||null;
     const r=await sb.rpc('enviar_comprobante',{k,p:path,m:+f.elements.monto.value||0,n:f.elements.nota.value.trim(),o:op});
     if(r.error)throw r.error;
+    try{sb.functions.invoke('avisar-yape',{body:{id:r.data}})}catch(e){}
     f.reset();msg.textContent='¡Listo! Tu captura fue enviada.';loadSent();
   }catch(err){msg.textContent='No se pudo enviar: '+(err&&err.message||err)}
   b.disabled=false;

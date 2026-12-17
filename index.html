@@ -171,7 +171,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
     <div id="mesD"></div>
   </section>
   <p class="mut" style="margin-top:32px">Cálculo: interés simple fijo sobre el monto (total a pagar = monto + monto × interés %), repartido en cuotas iguales. La primera cuota vence un periodo después de la fecha de entrega. Las cuotas salen del plazo en días: diario = una cuota por día de cobro, semanal = cada 7 días, quincenal = cada 15 días, mensual = cada 30 días.</p>
-  <p style="display:flex;gap:8px;flex-wrap:wrap"><button id="bImport">Importar datos de la versión anterior</button><button id="logout">Cerrar sesión</button></p>
+  <p style="display:flex;gap:8px;flex-wrap:wrap"><button id="bPush" class="pri" hidden>Activar avisos en este celular</button><button id="bImport">Importar datos de la versión anterior</button><button id="logout">Cerrar sesión</button></p>
 </main>
 </div>
 <div id="toast" role="status"><span id="toastT"></span><button id="undo">↶ Deshacer</button></div>
@@ -814,6 +814,29 @@ $('#bInstall').onclick=async()=>{
   openDlg(`<h2>Instalar en tu iPhone</h2><form><ol style="margin:0;padding-left:20px;line-height:1.8"><li>Abre esta página en <b>Safari</b>.</li><li>Toca el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elige <b>Agregar a pantalla de inicio</b> y toca <b>Agregar</b>.</li></ol><div class="acts"><button type="button" data-act="cancel">Entendido</button></div></form>`,()=>false);
 };
 instShow();
+/* ---------- avisos push ---------- */
+const VAPID_PUB='BLbHwd-QxrkofnaoosoNrauLqG8yD94HOuQwvRrREwLZ5ElbSkmPcr7LmbJh_l1emzAWg_EW5Jyo65Bp5K6REUg';
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...b].map(c=>c.charCodeAt(0)))};
+async function pushState(){try{if(!('serviceWorker' in navigator)||!('PushManager' in window))return 'nosoporta';const r=await navigator.serviceWorker.ready;const s=await r.pushManager.getSubscription();return s?'activo':(Notification.permission==='denied'?'bloqueado':'inactivo')}catch(e){return 'nosoporta'}}
+async function pushUI(){const b=$('#bPush');if(!b)return;const st=await pushState();b.dataset.st=st;b.textContent=st==='activo'?'Avisos activados ✓ (probar)':st==='bloqueado'?'Avisos bloqueados':'Activar avisos en este celular';b.hidden=st==='nosoporta'}
+async function pushActivar(){
+  const st=await pushState();
+  if(st==='nosoporta'){note(isIOS?'En iPhone, primero instala la app (Compartir → Agregar a pantalla de inicio) y ábrela desde ahí.':'Este navegador no permite avisos.');return}
+  if(st==='bloqueado'){note('Bloqueaste los avisos para esta página. Actívalos en los ajustes del navegador.');return}
+  try{
+    if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted'){note('No diste permiso para los avisos.');return}
+    const r=await navigator.serviceWorker.ready;
+    const sub=(await r.pushManager.getSubscription())||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUB)});
+    const j=sub.toJSON();
+    const {error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,owner:S.uid,subscription:j},{onConflict:'endpoint'});
+    if(error){note('No se pudo guardar: '+error.message);return}
+    const t=await sb.functions.invoke('avisar-yape',{body:{prueba:j.endpoint}});
+    note(t.error?'Avisos guardados, pero el servidor de avisos no respondió. Revisa que la función avisar-yape esté publicada.':'Listo: te llegó un aviso de prueba.');
+  }catch(e){note('No se pudieron activar los avisos: '+(e&&e.message||e))}
+  pushUI();
+}
+$('#bPush').onclick=pushActivar;
+setTimeout(pushUI,500);
 render();init();
 }
 </script>
