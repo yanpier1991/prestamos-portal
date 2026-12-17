@@ -59,7 +59,8 @@ button:disabled{opacity:.6}
 </head>
 <body>
 <header><div class="wrap"><p id="sys" style="margin:0 0 4px;font-weight:600"></p><h1 id="nom">Mi préstamo</h1><p id="upd">Cargando…</p></div></header>
-<section class="wrap" id="send" hidden style="padding-top:20px">
+<main class="wrap" id="main"><div class="empty">Cargando tu información…</div></main>
+<section class="wrap" id="send" hidden style="padding-bottom:20px">
   <div class="card" style="border:2px solid #742384;margin:0">
     <h2 style="margin:0 0 6px">¿Pagaste por Yape?</h2>
     <p class="mut" style="margin:0 0 12px"><span id="yapeInfo"></span>Envía la captura y tu prestamista la registrará.</p>
@@ -73,7 +74,6 @@ button:disabled{opacity:.6}
     <div id="sent"></div>
   </div>
 </section>
-<main class="wrap" id="main"><div class="empty">Cargando tu información…</div></main>
 <p class="wrap mut" id="contacto" style="margin-bottom:4px"></p>
 <p class="wrap mut" style="padding-bottom:32px">Consejo: agrega esta página a tu pantalla de inicio (menú del navegador → "Agregar a pantalla de inicio") para abrirla como una app.</p>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
