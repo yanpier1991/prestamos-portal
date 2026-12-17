@@ -190,5 +190,11 @@ $$;
 revoke all on function public.enviar_comprobante(text, text, numeric, text, text) from public;
 grant execute on function public.enviar_comprobante(text, text, numeric, text, text) to anon, authenticated;
 
+-- ===== Avisos en tiempo real cuando llega una captura =====
+do $$ begin
+  alter publication supabase_realtime add table public.comprobantes;
+exception when duplicate_object then null; when undefined_object then null;
+end $$;
+
 -- Recargar para que la app vea los cambios al instante
 notify pgrst, 'reload schema';

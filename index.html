@@ -89,6 +89,9 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
 .mopt.yape:has(input:checked){background:#742384;border-color:#742384}
 .mopt.plin:has(input:checked){background:#0094a8;border-color:#0094a8}
 .mtag{font-size:13px;font-weight:600;color:var(--mut)}.mtag.yape{color:#9b3db0}.mtag.plin{color:#0094a8}
+#bellN{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#ffc531;color:#0b0d12;font:700 13px Inter,sans-serif;display:none;align-items:center;justify-content:center;padding:0 5px}
+#bell.ring svg{animation:ring .4s ease-in-out 4}@keyframes ring{0%,100%{transform:rotate(0)}25%{transform:rotate(18deg)}75%{transform:rotate(-18deg)}}
+@media(prefers-reduced-motion:reduce){#bell.ring svg{animation:none}}
 .prev{background:var(--zone);border-radius:8px;padding:10px 12px;font-size:14px}
 .prog{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}
 .prog i{display:block;height:100%;background:var(--blue2)}
@@ -106,6 +109,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
     <div class="top">
       <div><h1>Control de préstamos</h1><p id="today"></p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="bell" aria-label="Capturas de Yape nuevas" title="Capturas de Yape nuevas" style="background:transparent;color:#fff;border-color:#fff;position:relative;padding:8px 12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span id="bellN"></span></button>
         <button class="pri" id="bNewCli" style="background:#fff;color:#1240e0;border-color:#fff">+ Cliente</button>
         <button id="bNewLoan" style="background:transparent;color:#fff;border-color:#fff">+ Préstamo</button>
       </div>
@@ -199,25 +203,25 @@ async function load(){
   const r=await Promise.all(['c','p','g','v'].map(t=>sb.from(TBL[t]).select('*').then(x=>({t,...x}))));
   r.forEach(x=>{if(x.t==='v'&&x.error){x.error=null;x.data=[]}});const bad=r.find(x=>x.error);if(bad){note('No se pudieron leer los datos: '+bad.error.message);return}
   const m=new Map();r.forEach(x=>x.data.forEach(row=>m.set(row.id,{...row,t:x.t})));
-  S.docs=m;S.ready=true;note('');render();
+  S.docs=m;S.ready=true;note('');render();bellUpdate();
 }
 function row(id,obj){const r={...obj,id};delete r.t;return r}
 function put(id,obj){const pr=_put(id,obj);S.pend.set(id,pr);pr.finally(()=>{if(S.pend.get(id)===pr)S.pend.delete(id)});return pr}
 async function _put(id,obj){
-  S.docs.set(id,obj);render();
+  S.docs.set(id,obj);render();bellUpdate();
   const {data,error}=await sb.from(TBL[obj.t]).upsert(row(id,obj)).select().single();
   if(error){note('Error al guardar: '+error.message);return}
   S.docs.set(id,{...data,t:obj.t});render();
 }
 async function del(id){
-  const o=S.docs.get(id);if(!o)return;S.docs.delete(id);render();
+  const o=S.docs.get(id);if(!o)return;S.docs.delete(id);render();bellUpdate();
   const {error}=await sb.from(TBL[o.t]).delete().eq('id',id);
   if(error)note('Error al borrar: '+error.message);
 }
 let started=false;
 async function start(){
   if(started)return;started=true;try{S.uid=(await sb.auth.getUser()).data.user.id}catch(e){}$('#login').hidden=true;$('#app').hidden=false;
-  await load();setInterval(()=>{if(!document.hidden&&!$('#ov').classList.contains('on'))load()},60000);
+  await load();rtStart();setInterval(()=>{if(!document.hidden&&!$('#ov').classList.contains('on'))load()},60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 }
 async function init(){
@@ -729,6 +733,26 @@ $('main').addEventListener('click',e=>{const t=e.target.closest('[data-act]');if
   else if(a==='regcomp')regComp(id);
   else if(a==='descomp'){const v=S.docs.get(id);if(v)put(id,{...v,estado:'descartado'})}
 });
+/* ---------- campana de notificaciones ---------- */
+let seenComp=null,actx=null;
+document.addEventListener('click',()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}},{capture:true});
+function ding(){try{if(!actx)return;const t=actx.currentTime;[[880,0],[1320,.18]].forEach(([f,d])=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(0.0001,t+d);g.gain.exponentialRampToValueAtTime(0.35,t+d+.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d+.5);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.55)})}catch(e){}}
+function bellUpdate(){
+  const vs=of('v').filter(v=>v.estado==='pendiente');const n=$('#bellN');if(!n)return;
+  n.textContent=vs.length?String(vs.length):'';n.style.display=vs.length?'flex':'none';
+  if(seenComp===null){seenComp=new Set(vs.map(v=>v.id));return}
+  const nuevos=vs.filter(v=>!seenComp.has(v.id));nuevos.forEach(v=>seenComp.add(v.id));
+  if(!nuevos.length)return;
+  ding();$('#bell').classList.add('ring');setTimeout(()=>$('#bell').classList.remove('ring'),1600);
+  try{if('Notification' in window&&Notification.permission==='granted')nuevos.forEach(v=>new Notification('Nuevo Yape de '+cliName(v.cliente),{body:v.monto?money(v.monto):'Captura por revisar',tag:v.id}))}catch(e){}
+  const tt=document.title.replace(/^\(\d+\) /,'');document.title='('+vs.length+') '+tt;
+}
+function rtStart(){try{sb.channel('comprobantes-nuevos').on('postgres_changes',{event:'*',schema:'public',table:'comprobantes'},()=>load()).subscribe()}catch(e){}}
+$('#bell').onclick=async()=>{
+  try{if('Notification' in window&&Notification.permission==='default')await Notification.requestPermission()}catch(e){}
+  V.tab='res';render();const c=$('#comp');if(c&&c.firstElementChild)c.scrollIntoView({behavior:'smooth',block:'start'});else note('No tienes capturas nuevas por revisar.');
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)document.title=document.title.replace(/^\(\d+\) /,'')});
 render();init();
 }
 </script>
