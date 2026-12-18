@@ -1,5 +1,5 @@
 // Service worker: la app abre rápido y funciona sin internet para lo ya cargado.
-const VER = 'prestamos-v6';
+const VER = 'prestamos-v7';
 const SHELL = ['./', './index.html', './cliente.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -41,6 +41,9 @@ create table if not exists public.pagos (
 alter table public.pagos add column if not exists cuota int;
 alter table public.pagos add column if not exists metodo text default 'efectivo';
 
+alter table public.clientes add column if not exists dni text default '';
+alter table public.clientes add column if not exists ubic text default '';
+
 create index if not exists prestamos_cliente on public.prestamos (cliente);
 create index if not exists pagos_prestamo on public.pagos (prestamo);
 
