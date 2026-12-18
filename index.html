@@ -109,6 +109,8 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
 .mopt.yape:has(input:checked){background:#742384;border-color:#742384}
 .mopt.plin:has(input:checked){background:#0094a8;border-color:#0094a8}
 .mtag{font-size:13px;font-weight:600;color:var(--mut)}.mtag.yape{color:#9b3db0}.mtag.plin{color:#0094a8}
+.btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none}.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.mapb{background:#0f7a3e;border-color:#0f7a3e;color:#fff}
 #bellN{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#ffc531;color:#0b0d12;font:700 13px Inter,sans-serif;display:none;align-items:center;justify-content:center;padding:0 5px}
 #bell.ring svg{animation:ring .4s ease-in-out 4}@keyframes ring{0%,100%{transform:rotate(0)}25%{transform:rotate(18deg)}75%{transform:rotate(-18deg)}}
 @media(prefers-reduced-motion:reduce){#bell.ring svg{animation:none}}
@@ -331,10 +333,11 @@ function rRes(loans){rComp();
     ['Cobrado hoy',money(hoyCob),'']
   ].map(k=>`<div class="kpi${k[3]?' alert':''}"><span>${k[0]}</span><b>${k[1]}</b><span>${k[2]}</span></div>`).join('');
   const list=act.filter(l=>l.c.hoyToca||l.c.atraso>0).sort((a,b)=>b.c.dias-a.c.dias||b.c.atraso-a.c.atraso);
-  $('#cobN').textContent=list.length?list.length+' cobros':'';
+  const pts=list.map(l=>coordOf((S.docs.get(l.cliente)||{}).ubic)).filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).slice(0,10);
+  $('#cobN').innerHTML=(list.length?list.length+' cobros':'')+(pts.length?` <a class="btn sm mapb" data-act="noop" target="_blank" rel="noopener" href="${esc('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(pts[pts.length-1])+(pts.length>1?'&waypoints='+encodeURIComponent(pts.slice(0,-1).join('|')):''))}">${PIN} Ruta de cobro (${pts.length})</a>`:'');
   if(!S.docs.size){$('#cobrar').innerHTML='<div class="empty">Aún no hay datos. Empieza agregando un cliente y luego su préstamo.<br><br><button class="pri" data-act="newcli">+ Agregar primer cliente</button></div>';return}
   if(!list.length){$('#cobrar').innerHTML='<div class="empty">No hay cobros pendientes para hoy. Todo al día.</div>';return}
-  $('#cobrar').innerHTML=`<table class="stack"><thead><tr><th>Cliente</th><th>Frecuencia</th><th class="r">Cuota</th><th class="r">Atrasado</th><th class="r">Saldo</th><th></th></tr></thead><tbody>${list.map(l=>`<tr><td><b>${esc(cliName(l.cliente))}</b><br><span class="mut">${l.c.atraso>0?`<span class="red">${l.c.dias} día${l.c.dias===1?'':'s'} de atraso</span>`:'Le toca hoy'}</span></td><td>${FREQ[l.frec]||''}</td><td class="r">${money(l.c.cuota)}</td><td class="r ${l.c.atraso>0?'red':''}">${l.c.atraso>0?money(l.c.atraso):'—'}</td><td class="r">${money(l.c.saldo)}</td><td class="r"><button class="pri sm" data-act="quick" data-id="${esc(l.id)}">Pagó ✓</button> <button class="sm" data-act="pay" data-id="${esc(l.id)}">Otro monto</button> <button class="sm" data-act="openpre" data-id="${esc(l.id)}">Ver</button></td></tr>`).join('')}</tbody></table>`;
+  $('#cobrar').innerHTML=`<table class="stack"><thead><tr><th>Cliente</th><th>Frecuencia</th><th class="r">Cuota</th><th class="r">Atrasado</th><th class="r">Saldo</th><th></th></tr></thead><tbody>${list.map(l=>`<tr><td><b>${esc(cliName(l.cliente))}</b><br><span class="mut">${l.c.atraso>0?`<span class="red">${l.c.dias} día${l.c.dias===1?'':'s'} de atraso</span>`:'Le toca hoy'}</span></td><td>${FREQ[l.frec]||''}</td><td class="r">${money(l.c.cuota)}</td><td class="r ${l.c.atraso>0?'red':''}">${l.c.atraso>0?money(l.c.atraso):'—'}</td><td class="r">${money(l.c.saldo)}</td><td class="r"><button class="pri sm" data-act="quick" data-id="${esc(l.id)}">Pagó ✓</button> <button class="sm" data-act="pay" data-id="${esc(l.id)}">Otro monto</button> <button class="sm" data-act="openpre" data-id="${esc(l.id)}">Ver</button> ${mapBtn(S.docs.get(l.cliente))}</td></tr>`).join('')}</tbody></table>`;
 }
 const paidOn=(l,d)=>r2(l.c.pagos.filter(g=>g.fecha===d).reduce((s,g)=>s+(+g.monto||0),0));
 const cuotaAmt=(l,x)=>x.k===l.c.n-1?r2(l.c.total-(l.c.n-1)*l.c.cuota):l.c.cuota;
@@ -395,7 +398,7 @@ function rCli(loans){
   const q=$('#qCli').value.trim().toLowerCase();
   const cs=of('c').filter(c=>!q||(c.nombre+' '+(c.tel||'')+' '+(c.dir||'')+' '+(c.dni||'')).toLowerCase().includes(q)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
   if(!cs.length){$('#cliTable').innerHTML=`<div class="empty">${q?'Ningún cliente coincide.':'Aún no tienes clientes.'}</div>`;return}
-  $('#cliTable').innerHTML=`<table class="stack"><thead><tr><th>Cliente</th><th>Teléfono</th><th class="r">Préstamos activos</th><th class="r">Saldo</th><th class="r">Atrasado</th></tr></thead><tbody>${cs.map(c=>{const ls=loans.filter(l=>l.cliente===c.id&&l.c.estado!=='done');const sal=ls.reduce((s,l)=>s+l.c.saldo,0),at=ls.reduce((s,l)=>s+l.c.atraso,0);return`<tr class="click" data-act="opencli" data-id="${esc(c.id)}"><td><b>${esc(c.nombre)}</b></td><td>${esc(c.tel)}</td><td class="r">${ls.length}</td><td class="r">${money(sal)}</td><td class="r ${at>0?'red':''}">${at>0?money(at):'—'}</td></tr>`}).join('')}</tbody></table>`;
+  $('#cliTable').innerHTML=`<table class="stack"><thead><tr><th>Cliente</th><th>Teléfono</th><th class="r">Préstamos activos</th><th class="r">Saldo</th><th class="r">Atrasado</th><th>Mapa</th></tr></thead><tbody>${cs.map(c=>{const ls=loans.filter(l=>l.cliente===c.id&&l.c.estado!=='done');const sal=ls.reduce((s,l)=>s+l.c.saldo,0),at=ls.reduce((s,l)=>s+l.c.atraso,0);return`<tr class="click" data-act="opencli" data-id="${esc(c.id)}"><td><b>${esc(c.nombre)}</b></td><td>${esc(c.tel)}</td><td class="r">${ls.length}</td><td class="r">${money(sal)}</td><td class="r ${at>0?'red':''}">${at>0?money(at):'—'}</td><td>${mapBtn(c)}</td></tr>`}).join('')}</tbody></table>`;
 }
 function loanTable(ls,showCli){
   if(!ls.length)return'<div class="empty">No hay préstamos aquí.</div>';
@@ -405,7 +408,7 @@ function rCliDet(id,c,loans){
   const ls=loans.filter(l=>l.cliente===id).sort((a,b)=>a.inicio<b.inicio?1:-1);
   $('#cliDet').innerHTML=`<button class="back" data-act="backcli">← Todos los clientes</button>
   <div class="panel"><div class="bar" style="margin:0"><div><h2 style="margin:0">${esc(c.nombre)}</h2><div class="mut">${c.dni?'DNI '+esc(c.dni)+' · ':''}${c.ubic?`<a href="${esc(mapURL(c.ubic))}" target="_blank" rel="noopener">Ver en mapa</a> · `:''}${[c.tel,c.dir].filter(Boolean).map(esc).join(' · ')||'Sin teléfono ni dirección'}</div>${c.nota?`<div class="mut">${esc(c.nota)}</div>`:''}</div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-act="newloan" data-id="${esc(id)}">+ Préstamo</button><button data-act="editcli" data-id="${esc(id)}">Editar</button><button class="danger" data-act="delcli" data-id="${esc(id)}">Borrar</button></div></div></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">${c.ubic?mapBtn(c,true):`<button data-act="editcli" data-id="${esc(id)}">+ Ubicación</button>`}<button class="pri" data-act="newloan" data-id="${esc(id)}">+ Préstamo</button><button data-act="editcli" data-id="${esc(id)}">Editar</button><button class="danger" data-act="delcli" data-id="${esc(id)}">Borrar</button></div></div></div>
   <h2>Préstamos</h2>${loanTable(ls,false)}
   <h2 style="margin-top:28px">Enlace del cliente (solo lectura)</h2>
   <div class="panel">${c.token?`<p style="margin:0 0 8px">El cliente abre este enlace en su celular y ve su préstamo, su calendario de cuotas y su saldo, siempre actualizado. No puede cambiar nada.</p>
@@ -508,6 +511,9 @@ $('#ov').addEventListener('click',e=>{if(e.target.id==='ov'||e.target.dataset.ac
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ov').classList.contains('on'))closeDlg()});
 const acts='<div class="acts"><button type="button" data-act="cancel">Cancelar</button><button class="pri" type="submit">Guardar</button></div>';
 
+const PIN='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const mapBtn=(c,big)=>c&&c.ubic?`<a class="btn mapb${big?'':' sm'}" data-act="noop" href="${esc(mapURL(c.ubic))}" target="_blank" rel="noopener">${PIN} Ver mapa</a>`:'';
+const coordOf=u=>{const m=String(u||'').trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/)||String(u||'').match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/)||String(u||'').match(/[?&]q=(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);return m?m[1]+','+m[2]:null};
 function mapURL(u){u=String(u||'').trim();if(/^https:\/\//i.test(u))return u;const m=u.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/);return'https://www.google.com/maps?q='+encodeURIComponent(m?m[1]+','+m[2]:u)}
 function cliForm(id){
   const c=id?S.docs.get(id):{};
