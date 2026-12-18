@@ -465,8 +465,9 @@ function rPreDet(l){
 }
 
 /* ---------- configuración ---------- */
-const CFG_DEF={nombre:'Control de préstamos',moneda:'S/',color:'#1240e0',tasa:20,dias:30,frec:'d',domingos:false,tasas:'10, 15, 20, 25, 30, 40',plazos:'15, 20, 24, 30, 45, 60, 90',yape:'',titular:'',tel:''};
-const cfg=()=>({...CFG_DEF,...((S.docs.get('config')||{}).data||{})});
+const CFG_DEF={nombre:'Control de préstamos',moneda:'S/',color:'#1240e0',tasa:10,dias:24,frec:'d',domingos:false,tasas:'10, 13, 15',plazos:'7, 24',yape:'',titular:'',tel:''};
+const CFG_OLD={tasas:'10, 15, 20, 25, 30, 40',plazos:'15, 20, 24, 30, 45, 60, 90'};
+const cfg=()=>{const c={...CFG_DEF,...((S.docs.get('config')||{}).data||{})};for(const k in CFG_OLD)if(c[k]===CFG_OLD[k])c[k]=CFG_DEF[k];if(+c.tasa===20&&+c.dias===30){c.tasa=CFG_DEF.tasa;c.dias=CFG_DEF.dias}return c};
 const nums=s=>String(s||'').split(/[,;\s]+/).map(Number).filter(n=>n>0&&n<100000).slice(0,10);
 function onColor(hex){const L=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);const lum=.2126*L[0]+.7152*L[1]+.0722*L[2];return 1.05/(lum+.05)>=4.5?'#ffffff':'#0b0d12'}
 function applyCfg(){
