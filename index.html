@@ -528,10 +528,23 @@ function cliForm(id){
     put(nid,{...c,t:'c',nombre:d.nombre.trim(),dni:(d.dni||'').trim(),tel:d.tel.trim(),dir:d.dir.trim(),ubic:(d.ubic||'').trim(),nota:d.nota.trim(),creado:c.creado||new Date().toISOString()});
     if(!id){V.tab='cli';V.cli=nid;render()}
   });
+  $('#ubicIn').addEventListener('change',()=>{const k=coordOf($('#ubicIn').value);if(k){const [a,b]=k.split(',');autoDir(+a,+b,$('#gpsMsg'))}});
   $('#bGps').onclick=()=>{const m=$('#gpsMsg');
     if(!navigator.geolocation){m.textContent='Este navegador no da la ubicación. Pega el link de Google Maps.';return}
     m.textContent='Buscando ubicación…';
-    try{navigator.geolocation.getCurrentPosition(p=>{$('#ubicIn').value=p.coords.latitude.toFixed(6)+','+p.coords.longitude.toFixed(6);m.textContent='Ubicación tomada ✓'},()=>{m.textContent='No se pudo tomar la ubicación. Pega el link de Google Maps.'},{enableHighAccuracy:true,timeout:15000})}catch(e){m.textContent='No se pudo tomar la ubicación. Pega el link de Google Maps.'}};
+    try{navigator.geolocation.getCurrentPosition(p=>{$('#ubicIn').value=p.coords.latitude.toFixed(6)+','+p.coords.longitude.toFixed(6);m.textContent='Ubicación tomada ✓';autoDir(p.coords.latitude,p.coords.longitude,m)},()=>{m.textContent='No se pudo tomar la ubicación. Pega el link de Google Maps.'},{enableHighAccuracy:true,timeout:15000})}catch(e){m.textContent='No se pudo tomar la ubicación. Pega el link de Google Maps.'}};
+}
+async function autoDir(lat,lng,m){
+  const f=$('#ubicIn')&&$('#ubicIn').form;if(!f)return;const di=f.elements.dir;
+  if(di.value.trim()&&di.dataset.auto!==di.value)return;
+  m.textContent='Ubicación tomada ✓ · buscando dirección…';
+  try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=es&zoom=18&lat='+lat+'&lon='+lng);
+    const j=await r.json();const a=j.address||{};
+    const calle=[a.road||a.pedestrian||a.footway||a.path,a.house_number].filter(Boolean).join(' ');
+    const t=[calle,a.neighbourhood||a.quarter||a.residential||a.hamlet,a.suburb||a.city_district,a.city||a.town||a.village].filter(Boolean).filter((x,i,v)=>v.indexOf(x)===i).join(', ')||(j.display_name||'').split(',').slice(0,4).join(',');
+    if(!t)throw 0;if(di.value.trim()&&di.dataset.auto!==di.value)return;
+    di.value=t;di.dataset.auto=t;m.textContent='Ubicación y dirección listas ✓ (revisa la dirección)';
+  }catch(e){m.textContent='Ubicación tomada ✓ (escribe la dirección a mano)'}
 }
 function loanForm(id,cliId){
   const cs=of('c').sort((a,b)=>a.nombre.localeCompare(b.nombre));
