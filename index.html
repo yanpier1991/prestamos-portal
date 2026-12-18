@@ -82,9 +82,10 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
 #ov{position:fixed;inset:0;background:rgba(5,8,20,.55);display:none;align-items:flex-start;justify-content:center;padding:5vh 12px;overflow-y:auto;z-index:10}
 #ov.on{display:flex}
 #dlg{background:var(--bg);border-radius:12px;padding:20px;width:100%;max-width:520px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
-#dlg form{display:grid;gap:14px}
-#dlg .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px}
-#dlg .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
+#dlg form,#cfgBody form{display:grid;gap:14px}
+#cfgBody .panel{max-width:640px}#cfgBody h3{margin:10px 0 0}
+#dlg .row,#cfgBody .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px}
+#dlg .acts,#cfgBody .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
 .chk{display:flex;gap:10px;align-items:center;color:var(--ink)}
 .chk input{width:22px;min-height:22px;margin:0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -182,6 +183,11 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--zone)}
       <div style="display:flex;gap:6px;align-items:center"><button class="sm" id="mPrev" aria-label="Mes anterior">‹</button><input type="month" id="bMes" style="width:auto"><button class="sm" id="mNext" aria-label="Mes siguiente">›</button></div></div>
     <div class="kpis" id="mesK"></div>
     <div id="mesD"></div>
+  </section>
+  <section id="v-cfg" hidden>
+    <div class="bar"><h2 style="margin:0">Configuración</h2><button class="sm" id="cfgBack">← Volver</button></div>
+    <div class="chips" id="cfgTabs" role="tablist" style="margin:0 0 16px"></div>
+    <div id="cfgBody"></div>
   </section>
   <p class="mut" style="margin-top:32px">Cálculo: interés simple fijo sobre el monto (total a pagar = monto + monto × interés %), repartido en cuotas iguales. La primera cuota vence un periodo después de la fecha de entrega. Las cuotas salen del plazo en días: diario = una cuota por día de cobro, semanal = cada 7 días, quincenal = cada 15 días, mensual = cada 30 días.</p>
   <p style="display:flex;gap:8px;flex-wrap:wrap"><button id="bPush" class="pri" hidden>Activar avisos en este celular</button><button id="bImport">Importar datos de la versión anterior</button><button id="logout">Cerrar sesión</button></p>
@@ -313,7 +319,8 @@ const V={tab:'res',cli:null,pre:null};
 function render(){
   applyCfg();
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===V.tab));
-  ['res','cli','pre','bal'].forEach(t=>$('#v-'+t).hidden=t!==V.tab);
+  ['res','cli','pre','bal','cfg'].forEach(t=>$('#v-'+t).hidden=t!==V.tab);
+  if(V.tab==='cfg'){rCfg();return}else cfgDrawn=null;
   if(!S.ready)return;
   const loans=of('p').map(p=>({...p,c:calc(p)}));
   if(V.tab==='res')rRes(loans);
@@ -475,10 +482,70 @@ function applyCfg(){
   $('#appName').textContent=c.nombre||CFG_DEF.nombre;document.title=c.nombre||CFG_DEF.nombre;
   if(/^#[0-9a-f]{6}$/i.test(c.color||'')){const st=document.documentElement.style;st.setProperty('--blue',c.color);st.setProperty('--on',onColor(c.color));const tm=document.querySelector('meta[name=theme-color]');if(tm)tm.content=c.color}
 }
-let extraCfg=()=>'<h3 style="margin-top:6px">Seguridad</h3><label>Nueva contraseña (déjalo vacío para no cambiarla)<input name="pw" type="password" minlength="6" autocomplete="new-password"></label>',extraSave=async d=>{if(d.pw){const r=await sb.auth.updateUser({password:d.pw});note(r.error?'No se pudo cambiar la contraseña: '+r.error.message:'Contraseña cambiada.')}};
+const CFG_TABS=[['gen','General']],CFG_PANES={};
+let cfgSub='gen',cfgDrawn=null;
+function rCfg(force){
+  if(!force&&cfgDrawn===cfgSub)return;cfgDrawn=cfgSub;
+  if(!CFG_PANES[cfgSub])cfgSub='gen';
+  $('#cfgTabs').innerHTML=CFG_TABS.map(([k,v])=>`<button type="button" class="sm" role="tab" data-sub="${k}" aria-pressed="${k===cfgSub}">${v}</button>`).join('');
+  CFG_PANES[cfgSub]($('#cfgBody'));
+}
+function cfgPage(html,onSubmit){
+  const b=$('#cfgBody');b.innerHTML=`<div class="panel">${html}</div>`;const f=b.querySelector('form');
+  if(f)f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));f.querySelectorAll('input[type=checkbox]').forEach(x=>d[x.name]=x.checked);
+    const r=await onSubmit(d);if(r!==false){const m=f.querySelector('.saved');if(m){m.textContent='Guardado ✓';setTimeout(()=>m.textContent='',2500)}}});
+  return f;
+}
+const saveBtn='<div class="acts" style="justify-content:flex-start;align-items:center"><button class="pri" type="submit">Guardar cambios</button><span class="saved mut"></span></div>';
+let extraCfg=()=>'',extraSave=d=>{};
+CFG_TABS.push(['seg','Seguridad'],['bak','Respaldos']);
+CFG_PANES.seg=()=>cfgPage(`<form><h3 style="margin-top:0">Cambiar contraseña</h3><label>Nueva contraseña<input name="pw" type="password" minlength="6" required autocomplete="new-password"></label><label>Repite la contraseña<input name="pw2" type="password" minlength="6" required autocomplete="new-password"></label>${saveBtn}</form>`,async d=>{
+  if(d.pw!==d.pw2){note('Las dos contraseñas no coinciden.');return false}
+  const r=await sb.auth.updateUser({password:d.pw});note(r.error?'No se pudo cambiar la contraseña: '+r.error.message:'Contraseña cambiada.');if(r.error)return false;$('#cfgBody form').reset()});
+const bkFecha=t=>t?new Date(t).toLocaleString('es',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'—';
+const bkTam=b=>b==null?'':b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+const bkHace=t=>{const m=Math.round((Date.now()-new Date(t))/60000);return m<1?'hace un momento':m<60?'hace '+m+' min':m<1440?'hace '+Math.round(m/60)+' h':'hace '+Math.round(m/1440)+' días'};
+let bkTimer=null;
+CFG_PANES.bak=async b=>{
+  b=b||$('#cfgBody');clearTimeout(bkTimer);
+  if(!b.querySelector('#bkBox'))b.innerHTML='<div id="bkBox"><div class="loading">Cargando respaldos…</div></div>';
+  const uid=(await sb.auth.getUser()).data.user?.id;
+  const [rc,rl]=await Promise.all([sb.from('respaldo_cfg').select('*').maybeSingle(),sb.from('respaldos').select('*').order('inicio',{ascending:false}).limit(200)]);
+  const box=$('#bkBox');if(!box||cfgSub!=='bak')return;
+  if(rc.error||rl.error){const e=(rc.error||rl.error).message;box.innerHTML=`<div class="panel"><b>No se pudo leer la información de respaldos.</b><p class="mut">${/respaldo|schema|exist/i.test(e)?'Falta crear las tablas: abre el SQL Editor de Supabase y ejecuta el archivo base-de-datos.sql completo.':esc(e)}</p></div>`;return}
+  const c=rc.data||{horas:6,guardar:28,activo:true},L=rl.data||[];
+  const oks=L.filter(x=>x.estado==='ok'),last=L[0],lastOk=oks[0],run=L.find(x=>x.estado==='en_curso'&&Date.now()-new Date(x.inicio)<3*3600e3);
+  const prox=lastOk?new Date(new Date(lastOk.inicio).getTime()+c.horas*3600e3):null;
+  const off=!c.visto||Date.now()-new Date(c.visto)>20*60e3;
+  const pend=c.pedir_ahora&&(!last||new Date(c.pedir_ahora)>new Date(last.inicio));
+  const tot=oks.reduce((a,x)=>a+(+x.bytes||0),0);
+  const est=run?'<span class="tag late">Haciendo una copia ahora…</span>':last&&last.estado==='error'?'<span class="tag late" style="background:#fde2e2;color:#9b1c1c">La última copia falló</span>':lastOk?'<span class="tag ok">Funcionando</span>':'<span class="tag late">Todavía no hay copias</span>';
+  const res=x=>{const r=x.resumen||{};return[r.clientes!=null&&r.clientes+' clientes',r.prestamos!=null&&r.prestamos+' préstamos',r.pagos!=null&&r.pagos+' pagos',r.capturas!=null&&r.capturas+' capturas'].filter(Boolean).join(' · ')};
+  box.innerHTML=`<div class="panel"><div class="bar" style="margin:0 0 10px"><h3 style="margin:0">Estado</h3>${est}</div>
+    <div class="facts" style="margin:0"><div><span>Última copia buena</span><b style="font-size:15px">${lastOk?bkFecha(lastOk.inicio):'—'}</b></div><div><span>Próxima copia</span><b style="font-size:15px">${!c.activo?'Pausado':prox?(prox<new Date()?'En los próximos minutos':bkFecha(prox)):'En los próximos minutos'}</b></div><div><span>Copias guardadas</span><b style="font-size:15px">${oks.length} de ${c.guardar}</b></div><div><span>Espacio usado</span><b style="font-size:15px">${bkTam(tot)||'—'}</b></div></div>
+    <p class="mut" style="margin:12px 0 0">${off?`⚠️ La laptop no se ha reportado ${c.visto?bkHace(c.visto):'todavía'}. Si está apagada o sin internet, las copias se harán cuando vuelva.`:`Laptop conectada (${bkHace(c.visto)}). Carpeta en Google Drive: <b>${esc(c.carpeta||'Respaldos prestamos')}</b>.`}</p>
+    ${last&&last.estado==='error'?`<p class="mut" style="margin:6px 0 0">Error: ${esc(last.detalle||'sin detalle')}</p>`:''}
+    <div class="acts" style="justify-content:flex-start;margin-top:12px"><button type="button" class="pri" id="bkNow"${pend||run?' disabled':''}>${run?'Copiando…':pend?'Copia pedida, espera unos minutos':'Hacer una copia ahora'}</button><button type="button" id="bkRef">Actualizar</button></div></div>
+  <div class="panel"><form id="bkForm"><h3 style="margin-top:0">Programación</h3>
+    <div class="row"><label>Hacer una copia cada (horas)<input name="horas" type="number" min="1" max="168" step="1" required value="${c.horas}"></label><label>Guardar las últimas (copias)<input name="guardar" type="number" min="1" max="500" step="1" required value="${c.guardar}"></label></div>
+    <label class="chk"><input type="checkbox" name="activo"${c.activo?' checked':''}> Copias automáticas activadas</label>
+    <p class="mut" style="margin:0" id="bkCalc"></p>${saveBtn}</form></div>
+  <h3>Últimas copias</h3>
+  ${L.length?`<table><thead><tr><th>Fecha</th><th>Estado</th><th class="r">Tamaño</th><th>Contenido</th></tr></thead><tbody>${L.slice(0,60).map(x=>`<tr><td>${bkFecha(x.inicio)}</td><td>${x.estado==='ok'?'<span class="tag ok">Guardada</span>':x.estado==='error'?'<span class="tag late" style="background:#fde2e2;color:#9b1c1c">Falló</span>':'<span class="tag late">En curso</span>'}</td><td class="r">${bkTam(x.bytes)}</td><td class="mut">${x.estado==='error'?esc(x.detalle||''):esc(res(x))}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Todavía no hay copias registradas.</div>'}`;
+  const f=$('#bkForm'),calc=()=>{const h=+f.elements.horas.value||0,n=+f.elements.guardar.value||0;$('#bkCalc').textContent=h&&n?`Con esto tendrás copias de los últimos ${(h*n/24).toFixed(h*n%24?1:0)} días.`:''};
+  f.addEventListener('input',calc);calc();
+  f.addEventListener('submit',async e=>{e.preventDefault();const h=Math.min(168,Math.max(1,parseInt(f.elements.horas.value)||6)),n=Math.min(500,Math.max(1,parseInt(f.elements.guardar.value)||28));
+    const r=await sb.from('respaldo_cfg').upsert({owner:uid,horas:h,guardar:n,activo:f.elements.activo.checked,actualizado:new Date().toISOString()});
+    const m=f.querySelector('.saved');if(r.error){note('No se pudo guardar: '+r.error.message);return}m.textContent='Guardado ✓';setTimeout(()=>CFG_PANES.bak(),1200)});
+  $('#bkNow').onclick=async()=>{const r=await sb.from('respaldo_cfg').upsert({owner:uid,pedir_ahora:new Date().toISOString()});if(r.error){note('No se pudo pedir la copia: '+r.error.message);return}note('Copia pedida. La laptop la hará en los próximos minutos.');CFG_PANES.bak()};
+  $('#bkRef').onclick=()=>CFG_PANES.bak();
+  bkTimer=setTimeout(()=>{if(V.tab==='cfg'&&cfgSub==='bak'&&!f.contains(document.activeElement))CFG_PANES.bak()},60000);
+};
+CFG_PANES.gen=()=>cfgForm();
 function cfgForm(){
   const c=cfg();
-  openDlg(`<h2>Configuración</h2><form>
+  cfgPage(`<form>
+  <h3 style="margin-top:0">Sistema</h3>
   <label>Nombre del sistema<input name="nombre" maxlength="40" required value="${esc(c.nombre)}"></label>
   <div class="row"><label>Moneda<input name="moneda" maxlength="5" required value="${esc(c.moneda)}"></label><label>Color principal<input name="color" type="color" value="${esc(c.color)}" style="padding:4px"></label></div>
   <h3 style="margin-top:6px">Préstamos nuevos</h3>
@@ -490,13 +557,15 @@ function cfgForm(){
   <h3 style="margin-top:6px">Datos que ven tus clientes</h3>
   <div class="row"><label>Tu número de Yape<input name="yape" type="tel" maxlength="15" value="${esc(c.yape)}"></label><label>Nombre del titular<input name="titular" maxlength="40" value="${esc(c.titular)}"></label></div>
   <label>Teléfono o WhatsApp de contacto<input name="tel" type="tel" maxlength="15" value="${esc(c.tel)}"></label>
-  ${extraCfg()}${acts}</form>`,d=>{
+  ${extraCfg()}${saveBtn}</form>`,d=>{
     const data={nombre:d.nombre.trim()||CFG_DEF.nombre,moneda:d.moneda.trim()||'S/',color:d.color,tasa:+d.tasa||0,dias:Math.max(1,parseInt(d.dias)||30),frec:FREQ[d.frec]?d.frec:'d',domingos:!!d.domingos,
       tasas:nums(d.tasas).join(', ')||CFG_DEF.tasas,plazos:nums(d.plazos).join(', ')||CFG_DEF.plazos,yape:d.yape.trim(),titular:d.titular.trim(),tel:d.tel.trim()};
     put('config',{t:'cfg',data});extraSave(d);
   });
 }
-$('#bCfg').onclick=()=>cfgForm();
+$('#bCfg').onclick=()=>{V.tab='cfg';cfgDrawn=null;render();scrollTo(0,0)};
+$('#cfgBack').onclick=()=>{V.tab='res';render()};
+$('#cfgTabs').addEventListener('click',e=>{const b=e.target.closest('[data-sub]');if(!b)return;cfgSub=b.dataset.sub;rCfg(true)});
 
 /* ---------- formularios ---------- */
 let confirmKey=null;

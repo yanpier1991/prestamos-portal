@@ -227,5 +227,40 @@ create policy dueno on public.push_subs for all to authenticated
 grant select, insert, update, delete on public.push_subs to authenticated;
 alter table public.comprobantes add column if not exists avisado boolean not null default false;
 
+
+-- Copias de seguridad en Google Drive (las hace la laptop; el panel las ve y las configura)
+create table if not exists public.respaldo_cfg (
+  owner uuid primary key default auth.uid() references auth.users on delete cascade,
+  horas int not null default 6 check (horas between 1 and 168),
+  guardar int not null default 28 check (guardar between 1 and 500),
+  activo boolean not null default true,
+  pedir_ahora timestamptz,
+  visto timestamptz,
+  carpeta text,
+  actualizado timestamptz not null default now()
+);
+alter table public.respaldo_cfg enable row level security;
+drop policy if exists dueno on public.respaldo_cfg;
+create policy dueno on public.respaldo_cfg for all to authenticated
+  using (owner = auth.uid()) with check (owner = auth.uid());
+grant select, insert, update on public.respaldo_cfg to authenticated;
+
+create table if not exists public.respaldos (
+  id bigserial primary key,
+  owner uuid not null references auth.users on delete cascade,
+  inicio timestamptz not null default now(),
+  fin timestamptz,
+  estado text not null default 'en_curso' check (estado in ('en_curso','ok','error')),
+  archivo text,
+  bytes bigint,
+  resumen jsonb,
+  detalle text
+);
+create index if not exists respaldos_owner_inicio on public.respaldos (owner, inicio desc);
+alter table public.respaldos enable row level security;
+drop policy if exists dueno_ve on public.respaldos;
+create policy dueno_ve on public.respaldos for select to authenticated using (owner = auth.uid());
+grant select on public.respaldos to authenticated;
+
 -- Recargar para que la app vea los cambios al instante
 notify pgrst, 'reload schema';
